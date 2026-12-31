@@ -11,11 +11,13 @@ import '../services/forge_service.dart';
 import '../services/haptics.dart';
 import '../services/settings_service.dart';
 import '../utils/context_menu.dart';
+import '../utils/design_tokens.dart';
 import '../utils/italic_controller.dart';
 import '../utils/markdown_text.dart';
 import '../utils/motion_prefs.dart';
 import '../utils/snackbar.dart';
 
+import '../widgets/chat_clear_button.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import '../widgets/robot_glyph.dart';
@@ -63,8 +65,17 @@ class ForgeScreen extends StatefulWidget {
   State<ForgeScreen> createState() => _ForgeScreenState();
 }
 
-class _ForgeScreenState extends State<ForgeScreen> {
+class _ForgeScreenState extends State<ForgeScreen>
+    with SingleTickerProviderStateMixin {
   late final ForgeService _service = widget.service ?? ForgeService();
+
+  /// Один входной проход: модель, поле ввода, токен и чат проявляются
+  /// ступенями по одному контроллеру, а не каждый своим таймером.
+  late final AnimationController _enter = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 680),
+  );
+  late final Future<void> _entrance;
   final TextEditingController _tokenController = ItalicController();
 
   /// Сохранённый токен держим в памяти, а НЕ в контроллере поля. Иначе при
@@ -116,11 +127,6 @@ class _ForgeScreenState extends State<ForgeScreen> {
   String _modelId = '';
   List<ForgeModelOption> _models = const <ForgeModelOption>[];
 
-  /// Пул таблетки уже известен. До этого таблетку не показываем вовсе:
-  /// иначе на запуске она появлялась с бесплатным пулом и через кадр
-  /// перестраивалась под ключ — это и читалось как «мигает хуйня».
-  bool _modelsReady = false;
-
   /// Прогон живёт вне экрана: закрыл «Кузницу» — агент продолжает работу,
   /// а готовый ответ ляжет в историю и появится при следующем открытии.
   late final ForgeRunner _runner = widget.runner ?? ForgeRunner.instance;
@@ -150,8 +156,36 @@ class _ForgeScreenState extends State<ForgeScreen> {
         ..clear()
         ..addAll(_runner.steps);
     }
-    // Пул для таблетки строится сразу и без диска: на старте это бесплатные
-    // модели, а после чтения своего ключа список уточняется (см. `_send`).
+    // Пул таблетки известен уже на первом кадре: вид ключа лежит в зеркале
+    // настроек, поэтому таблетке не нужно ждать чтения хранилища и потом
+    // «выпрыгивать» посреди входа.
+    final initialModels = FreePoolForgeChat.catalogForKeyKind(
+      SettingsService.providerKeyKindSync(),
+    );
+    _models = initialModels;
+    final savedModel = SettingsService.forgeModelSync();
+    if (savedModel.isNotEmpty && initialModels.any((m) => m.id == savedModel)) {
+      _modelId = savedModel;
+    }
+    if (MotionPrefs.shouldReduceMotion) {
+      _enter.value = 1;
+      _entrance = Future<void>.value();
+    } else {
+      final done = Completer<void>();
+      _entrance = done.future;
+      // Стартуем со следующего кадра: первый кадр экрана рисуется целиком,
+      // и только потом начинается ступенчатая проявка.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          if (!done.isCompleted) done.complete();
+          return;
+        }
+        _enter.forward().whenComplete(() {
+          if (!done.isCompleted) done.complete();
+        });
+      });
+    }
+    // После чтения своего ключа список уточняется (см. `_send`).
     unawaited(_restoreToken());
     unawaited(_restoreChat());
   }
@@ -191,6 +225,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
     _inputFocus.dispose();
     _tokenController.dispose();
     _inputController.dispose();
+    _enter.dispose();
     _scrollController.dispose();
     // Слушателя снимаем, прогон НЕ останавливаем: работа продолжается.
     _runner.removeListener(_onRunnerChanged);
@@ -219,7 +254,6 @@ class _ForgeScreenState extends State<ForgeScreen> {
     final models = FreePoolForgeChat.catalogForKeyKind(keyKind);
     setState(() {
       _models = models;
-      _modelsReady = true;
       if (!models.any((m) => m.id == _modelId)) _modelId = '';
     });
   }
@@ -292,12 +326,15 @@ class _ForgeScreenState extends State<ForgeScreen> {
                       Icon(Icons.memory_rounded, size: 18, color: accent),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: TiltLabel(stable: true, child: Text(
-                          'Модели для кодинга',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
+                        child: TiltLabel(
+                          stable: true,
+                          child: Text(
+                            'Модели для кодинга',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        )),
+                        ),
                       ),
                     ],
                   ),
@@ -306,12 +343,15 @@ class _ForgeScreenState extends State<ForgeScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: TiltLabel(stable: true, child: Text(
-                      'Доступны с текущим ключом · сильнейшие сверху',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: cs.onSurfaceVariant.withValues(alpha: 0.75),
+                    child: TiltLabel(
+                      stable: true,
+                      child: Text(
+                        'Доступны с текущим ключом · сильнейшие сверху',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant.withValues(alpha: 0.75),
+                        ),
                       ),
-                    )),
+                    ),
                   ),
                 ),
                 Expanded(
@@ -389,7 +429,9 @@ class _ForgeScreenState extends State<ForgeScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      TiltLabel(stable: true, child: Text(
+                                      TiltLabel(
+                                        stable: true,
+                                        child: Text(
                                           option.id.isEmpty
                                               ? option.name
                                               : option.label,
@@ -404,7 +446,9 @@ class _ForgeScreenState extends State<ForgeScreen> {
                                         ),
                                       ),
                                       const SizedBox(height: 1),
-                                      TiltLabel(stable: true, child: Text(
+                                      TiltLabel(
+                                        stable: true,
+                                        child: Text(
                                           option.id.isEmpty
                                               ? 'Перебор всего пула'
                                               : '${option.vendor} · сила ${option.power}',
@@ -456,7 +500,10 @@ class _ForgeScreenState extends State<ForgeScreen> {
       _messages.addAll(saved);
       _animateFrom = _messages.length;
     });
-    _scrollToEnd();
+    // Лента раскрывается вместе с блоком чата; встаём в низ одним прыжком
+    // после конца раскрытия — прокрутка поверх входной анимации читалась
+    // как рывок.
+    _scrollToEnd(settle: const Duration(milliseconds: 420));
   }
 
   /// Токен поднимаем из защищённого хранилища при входе в экран — раньше
@@ -483,20 +530,21 @@ class _ForgeScreenState extends State<ForgeScreen> {
         _savedToken = saved;
       }
     });
-    // Пул таблетки строится по КЛЮЧУ ПРОВАЙДЕРА, а не по токену GitHub:
-    // раньше здесь стоял `saved` (токен репозитория), поэтому Agnes
-    // появлялась на запуске и исчезала при первой отправке. Вид ключа берём
-    // из кэша обычных настроек: зашифрованный файл читается только на ходе
-    // агента, и экран не ждёт его ради таблетки.
-    if (!mounted) return;
-    final savedModel = SettingsService.forgeModelSync();
-    if (savedModel.isNotEmpty && _modelId.isEmpty) _modelId = savedModel;
-    _syncModels(SettingsService.providerKeyKindSync());
-    // Чтение зашифрованного файла здесь не делаем: оно стартует до первого
-    // кадра и, если хранилище молчит, задерживает первую же отправку (чтение
-    // ключа идёт через ту же очередь). Вид ключа уточняется в `_send` по
-    // настоящему ключу и в `_refreshModelPoolFromKey` из листа моделей.
-    if (saved != null) unawaited(_checkToken(silent: true));
+    // Пул таблетки уже собран в initState по кэшу вида ключа провайдера
+    // (не по токену GitHub). Чтение зашифрованного файла здесь не делаем: оно
+    // стартует до первого кадра и, если хранилище молчит, задерживает первую
+    // же отправку. Вид ключа уточняется в `_send` по настоящему ключу и в
+    // `_refreshModelPoolFromKey` из листа моделей.
+    if (saved != null) {
+      // Проверка токена при входе меняет высоту карточки (строка «вошёл
+      // как…»): пускаем её после входной проявки, чтобы блок не переезжал
+      // посреди анимации.
+      unawaited(
+        _entrance.then((_) async {
+          if (mounted) await _checkToken(silent: true);
+        }),
+      );
+    }
   }
 
   /// Токен, который сейчас действует: только что введённый или сохранённый.
@@ -775,9 +823,17 @@ class _ForgeScreenState extends State<ForgeScreen> {
     _runner.stop();
   }
 
-  void _scrollToEnd() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+  void _scrollToEnd({Duration settle = Duration.zero}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!_scrollController.hasClients) return;
+      if (settle > Duration.zero) {
+        // Пока блок чата раскрывается, его высота растёт: ждём конца
+        // раскрытия и встаём в низ мгновенно, без видимой прокрутки.
+        await Future<void>.delayed(settle);
+        if (!mounted || !_scrollController.hasClients) return;
+        _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+        return;
+      }
       final pos = _scrollController.position;
       final target = pos.maxScrollExtent;
       // Далеко уехавшая лента сначала «подъезжает» к цели одним прыжком
@@ -835,7 +891,15 @@ class _ForgeScreenState extends State<ForgeScreen> {
       child: Scaffold(
         appBar: AppBar(
           leading: const BackButtonTooltip(),
-          title: TiltLabel(stable: true, child: Text(Translations.t('forgeTitle', context))),
+          // Заголовок — как у разделов настроек: плотный и мягко
+          // полупрозрачный (`sectionHeading`), а не обычный текст шапки.
+          title: TiltLabel(
+            stable: true,
+            child: Text(
+              Translations.t('forgeTitle', context),
+              style: cs.sectionHeading,
+            ),
+          ),
           centerTitle: true,
           backgroundColor: Colors.transparent,
           actions: [
@@ -930,31 +994,17 @@ class _ForgeScreenState extends State<ForgeScreen> {
               ),
             ),
             // Кнопка очистки постоянная: она не исчезает вместе с историей —
-            // «строка» в шапке не должна прыгать.
+            // «строка» в шапке не должна прыгать. Свой знак-комета вместо
+            // стандартной метёлки; тултипа нет (на телефоне он вылезал
+            // поверх чата), подпись остаётся только для экранного диктора.
             Padding(
               padding: const EdgeInsets.only(right: 4),
-              child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                opacity: _messages.isEmpty ? 0.45 : 1.0,
-                child: PressScale(
-                  pressedScale: 0.88,
-                  enableTilt: true,
-                  duration: const Duration(milliseconds: 130),
-                  releaseDuration: const Duration(milliseconds: 220),
-                  maxTiltAngle: 0.20,
-                  child: IconButton(
-                    // Тултип убран: на телефоне он вылезал поверх чата.
-                    // Подпись остаётся только для экранного диктора.
-                    onPressed: _running || _clearingChat || _messages.isEmpty
-                        ? null
-                        : () => unawaited(_clearChat()),
-                    icon: Semantics(
-                      label: Translations.t('forgeClearChat', context),
-                      child: const Icon(Icons.cleaning_services_rounded),
-                    ),
-                  ),
-                ),
+              child: ChatClearButton(
+                key: const ValueKey('forge_clear_chat'),
+                semanticLabel: Translations.t('forgeClearChat', context),
+                onPressed: _running || _clearingChat || _messages.isEmpty
+                    ? null
+                    : () => unawaited(_clearChat()),
               ),
             ),
           ],
@@ -966,8 +1016,11 @@ class _ForgeScreenState extends State<ForgeScreen> {
               // Поле ввода стоит на месте прежней карточки-плашки с
               // описанием «Кузницы»: оно нужнее описания, которое целиком
               // повторяло заголовок экрана. Снизу поле больше не дублируется.
-              _modelPill(theme, cs, accent),
-              _composer(theme, cs, accent),
+              // Входная проявка: блоки поднимаются и проявляются одной
+              // лестницей сверху вниз. Только fade+slide (без перестройки
+              // раскладки), поэтому соседние блоки не дёргаются.
+              _enterReveal(0.00, 0.42, _modelPill(theme, cs, accent)),
+              _enterReveal(0.08, 0.52, _composer(theme, cs, accent)),
               Expanded(
                 child: ListView(
                   controller: _scrollController,
@@ -979,67 +1032,42 @@ class _ForgeScreenState extends State<ForgeScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _sectionLabel(
-                              theme,
-                              accent,
-                              Icons.key_rounded,
-                              Translations.t('forgeTokenSection', context),
+                            _enterReveal(
+                              0.16,
+                              0.70,
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _sectionLabel(
+                                    theme,
+                                    accent,
+                                    Icons.key_rounded,
+                                    Translations.t(
+                                      'forgeTokenSection',
+                                      context,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  _tokenCard(theme, cs, accent),
+                                ],
+                              ),
                             ),
-                            const SizedBox(height: 8),
-                            _tokenCard(theme, cs, accent),
                             const SizedBox(height: 22),
-                            _sectionLabel(
-                              theme,
-                              accent,
-                              Icons.forum_rounded,
-                              Translations.t('forgeChatSection', context),
-                            ),
-                            const SizedBox(height: 8),
-                            _emptyChatSlot(theme, cs),
-                            AnimatedOpacity(
-                              opacity: _clearingChat ? 0.0 : 1.0,
-                              duration: const Duration(milliseconds: 240),
-                              curve: _clearingChat
-                                  ? Curves.easeInCubic
-                                  : Curves.easeOutCubic,
-                              // Высота ленты меняется плавно: без этого
-                              // после гаснущей очистки список схлопывался
-                              // одним кадром и лента «прыгала» вверх.
-                              child: AnimatedSize(
-                                duration: const Duration(milliseconds: 280),
-                                curve: Curves.easeOutCubic,
-                                alignment: Alignment.topCenter,
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    for (var i = 0; i < _messages.length; i++)
-                                      _bubble(
-                                        theme,
-                                        cs,
-                                        accent,
-                                        _messages[i],
-                                        // Ключ обязателен: без него при
-                                        // добавлении реплики Flutter отдаёт ей
-                                        // состояние «уже показанного» пузыря, и
-                                        // сообщение появляется рывком.
-                                        key: ValueKey(
-                                          'forge-msg-$i-${_messages[i].ts}',
-                                        ),
-                                        animate: i >= _animateFrom,
-                                      ),
-                                    if (_running)
-                                      _BubbleReveal(
-                                        key: const ValueKey('forge_running'),
-                                        child: _runningBubble(
-                                          theme,
-                                          cs,
-                                          accent,
-                                        ),
-                                      ),
-                                    _errorSlot(theme, cs),
-                                  ],
-                                ),
+                            _enterReveal(
+                              0.28,
+                              0.88,
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _sectionLabel(
+                                    theme,
+                                    accent,
+                                    Icons.forum_rounded,
+                                    Translations.t('forgeChatSection', context),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  _chatArea(theme, cs, accent),
+                                ],
                               ),
                             ),
                           ],
@@ -1075,94 +1103,86 @@ class _ForgeScreenState extends State<ForgeScreen> {
     final selected = _selectedOption;
     final color = selected == null ? accent : _modelColor(selected, cs, accent);
     final label = selected?.label ?? 'Авто · весь пул';
-    return AnimatedOpacity(
-      // Бока таблетки ведёт сама подпись (`_PillLabel`): она знает ширину
-      // старого и нового текста и едет между ними одной кривой. Внешний
-      // `AnimatedSize` тут только мешал — он догонял уже готовую ширину, и
-      // бока дёргались второй раз.
-      // Пул приходит из настроек: таблетка не появляется рывком, а мягко
-      // проявляется уже с готовым списком моделей.
-      opacity: _modelsReady ? 1 : 0,
-      duration: const Duration(milliseconds: 420),
-      curve: Curves.easeOutCubic,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 2, 20, 2),
-        child: Align(
-          alignment: Alignment.center,
-          child: PressScale(
-            pressedScale: 0.975,
-            enableTilt: true,
-            duration: const Duration(milliseconds: 130),
-            releaseDuration: const Duration(milliseconds: 340),
-            curve: Curves.easeOutCubic,
-            maxTiltAngle: 0.22,
-            pressTint: color,
-            pressTintStrength: 0.07,
-            pressTintRadius: BorderRadius.circular(999),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => unawaited(_openModelSheet(cs, accent)),
-              onLongPress: () => unawaited(_openModelSheet(cs, accent)),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 420),
-                curve: Curves.easeOutCubic,
-                padding: const EdgeInsets.fromLTRB(9, 5, 14, 5),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHighest.withValues(alpha: 0.22),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: color.withValues(alpha: 0.34),
-                    width: 1,
+    // Бока таблетки ведёт сама подпись (`_PillLabel`): она знает ширину
+    // старого и нового текста и едет между ними одной кривой. Внешний
+    // `AnimatedSize` тут только мешал — он догонял уже готовую ширину, и
+    // бока дёргались второй раз. Список моделей готов уже на первом кадре
+    // (см. initState), а проявку таблетки ведёт входная лестница.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 2, 20, 2),
+      child: Align(
+        alignment: Alignment.center,
+        child: PressScale(
+          pressedScale: 0.975,
+          enableTilt: true,
+          duration: const Duration(milliseconds: 130),
+          releaseDuration: const Duration(milliseconds: 340),
+          curve: Curves.easeOutCubic,
+          maxTiltAngle: 0.22,
+          pressTint: color,
+          pressTintStrength: 0.07,
+          pressTintRadius: BorderRadius.circular(999),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => unawaited(_openModelSheet(cs, accent)),
+            onLongPress: () => unawaited(_openModelSheet(cs, accent)),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.fromLTRB(9, 5, 14, 5),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHighest.withValues(alpha: 0.22),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: color.withValues(alpha: 0.34),
+                  width: 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: color.withValues(alpha: 0.10),
+                    blurRadius: 10,
+                    spreadRadius: -3,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: color.withValues(alpha: 0.10),
-                      blurRadius: 10,
-                      spreadRadius: -3,
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 420),
+                    curve: Curves.easeOutCubic,
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: color.withValues(alpha: 0.18),
+                      border: Border.all(color: color.withValues(alpha: 0.55)),
                     ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 420),
-                      curve: Curves.easeOutCubic,
-                      width: 22,
-                      height: 22,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: color.withValues(alpha: 0.18),
-                        border: Border.all(
-                          color: color.withValues(alpha: 0.55),
-                        ),
-                      ),
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 320),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
-                        child: Icon(
-                          selected == null
-                              ? Icons.all_inclusive_rounded
-                              : _modelIcon(selected),
-                          key: ValueKey('forge_pill_icon_$label'),
-                          size: 13,
-                          color: color,
-                        ),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 320),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      child: Icon(
+                        selected == null
+                            ? Icons.all_inclusive_rounded
+                            : _modelIcon(selected),
+                        key: ValueKey('forge_pill_icon_$label'),
+                        size: 13,
+                        color: color,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    _PillLabel(
-                      label: '«$label»',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.1,
-                        color: cs.onSurface.withValues(alpha: 0.88),
-                      ),
+                  ),
+                  const SizedBox(width: 8),
+                  _PillLabel(
+                    label: '«$label»',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.1,
+                      color: cs.onSurface.withValues(alpha: 0.88),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -1390,14 +1410,17 @@ class _ForgeScreenState extends State<ForgeScreen> {
       children: [
         Icon(icon, size: 18, color: accent),
         const SizedBox(width: 9),
-        TiltLabel(stable: true, child: Text(
-          label,
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: accent,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.1,
+        TiltLabel(
+          stable: true,
+          child: Text(
+            label,
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: accent,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.1,
+            ),
           ),
-        )),
+        ),
       ],
     );
   }
@@ -1417,7 +1440,9 @@ class _ForgeScreenState extends State<ForgeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TiltLabel(stable: true, child: Text(
+              TiltLabel(
+                stable: true,
+                child: Text(
                   Translations.t('forgeTokenHint', context),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: cs.onSurfaceVariant,
@@ -1542,7 +1567,12 @@ class _ForgeScreenState extends State<ForgeScreen> {
                                 Icons.verified_user_outlined,
                                 size: 18,
                               ),
-                        label: TiltLabel(stable: true, child: Text(Translations.t('forgeTokenCheck', context))),
+                        label: TiltLabel(
+                          stable: true,
+                          child: Text(
+                            Translations.t('forgeTokenCheck', context),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1597,7 +1627,9 @@ class _ForgeScreenState extends State<ForgeScreen> {
                               ),
                               const SizedBox(width: 8),
                               Expanded(
-                                child: TiltLabel(stable: true, child: Text(
+                                child: TiltLabel(
+                                  stable: true,
+                                  child: Text(
                                     _tokenError!,
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: cs.error,
@@ -1621,7 +1653,9 @@ class _ForgeScreenState extends State<ForgeScreen> {
                               ),
                               const SizedBox(width: 8),
                               Expanded(
-                                child: TiltLabel(stable: true, child: Text(
+                                child: TiltLabel(
+                                  stable: true,
+                                  child: Text(
                                     '${Translations.t('forgeTokenOk', context)}: $_login · '
                                     '${widget.owner}/${widget.repo} ($_baseBranch)',
                                     style: theme.textTheme.bodySmall?.copyWith(
@@ -1656,32 +1690,71 @@ class _ForgeScreenState extends State<ForgeScreen> {
     );
   }
 
-  /// Подсказка пустого чата живёт в своём слоте и появляется/уходит
-  /// прозрачностью вместе с высотой, а не подменяется кадром.
-  Widget _emptyChatSlot(ThemeData theme, ColorScheme cs) {
-    final show = _messages.isEmpty && !_running;
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOutCubic,
+  /// Ступень входной проявки: блок поднимается на 4% своей высоты и
+  /// проявляется. Только fade+slide — раскладка не меняется, соседи стоят.
+  Widget _enterReveal(double begin, double end, Widget child) {
+    final curved = _enter.drive(
+      CurveTween(curve: Interval(begin, end, curve: Curves.easeOutCubic)),
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.045),
+          end: Offset.zero,
+        ).animate(curved),
+        child: child,
+      ),
+    );
+  }
+
+  /// Область чата: пустая подсказка и лента — два состояния одного
+  /// `AnimatedCrossFade`. Высоту и прозрачность ведёт он сам, поэтому при
+  /// первой реплике (и при восстановлении истории) лента раскрывается
+  /// плавно, без скачка высоты.
+  Widget _chatArea(ThemeData theme, ColorScheme cs, Color accent) {
+    final hasChat = _messages.isNotEmpty || _running || _runError != null;
+    return AnimatedCrossFade(
+      duration: const Duration(milliseconds: 340),
+      reverseDuration: const Duration(milliseconds: 300),
+      sizeCurve: Curves.easeOutCubic,
+      firstCurve: Curves.easeOutCubic,
+      secondCurve: Curves.easeOutCubic,
       alignment: Alignment.topCenter,
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: SizeTransition(
-            sizeFactor: animation,
-            alignment: Alignment.topLeft,
-            child: child,
-          ),
+      crossFadeState: hasChat
+          ? CrossFadeState.showSecond
+          : CrossFadeState.showFirst,
+      firstChild: KeyedSubtree(
+        key: const ValueKey('forge_empty_hint'),
+        child: _emptyChat(theme, cs),
+      ),
+      secondChild: AnimatedOpacity(
+        opacity: _clearingChat ? 0.0 : 1.0,
+        duration: const Duration(milliseconds: 240),
+        curve: _clearingChat ? Curves.easeInCubic : Curves.easeOutCubic,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < _messages.length; i++)
+              _bubble(
+                theme,
+                cs,
+                accent,
+                _messages[i],
+                // Ключ обязателен: без него при добавлении реплики Flutter
+                // отдаёт ей состояние «уже показанного» пузыря, и сообщение
+                // появляется рывком.
+                key: ValueKey('forge-msg-$i-${_messages[i].ts}'),
+                animate: i >= _animateFrom,
+              ),
+            if (_running)
+              _BubbleReveal(
+                key: const ValueKey('forge_running'),
+                child: _runningBubble(theme, cs, accent),
+              ),
+            _errorSlot(theme, cs),
+          ],
         ),
-        child: show
-            ? KeyedSubtree(
-                key: const ValueKey('forge_empty_hint'),
-                child: _emptyChat(theme, cs),
-              )
-            : const SizedBox(key: ValueKey('forge_empty_none'), width: 0),
       ),
     );
   }
@@ -1699,13 +1772,16 @@ class _ForgeScreenState extends State<ForgeScreen> {
           Icon(Icons.tips_and_updates_outlined, size: 18, color: cs.primary),
           const SizedBox(width: 10),
           Expanded(
-            child: TiltLabel(stable: true, child: Text(
-              Translations.t('forgeChatEmpty', context),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: cs.onSurfaceVariant,
-                height: 1.35,
+            child: TiltLabel(
+              stable: true,
+              child: Text(
+                Translations.t('forgeChatEmpty', context),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                  height: 1.35,
+                ),
               ),
-            )),
+            ),
           ),
         ],
       ),
@@ -1767,7 +1843,9 @@ class _ForgeScreenState extends State<ForgeScreen> {
                     children: [
                       RobotGlyph(size: 15, color: accent),
                       const SizedBox(width: 7),
-                      TiltLabel(stable: true, child: Text(
+                      TiltLabel(
+                        stable: true,
+                        child: Text(
                           '/ MiDe–cli',
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: accent,
@@ -1820,7 +1898,9 @@ class _ForgeScreenState extends State<ForgeScreen> {
                 ],
                 if (message.branch != null && message.steps.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  TiltLabel(stable: true, child: Text(
+                  TiltLabel(
+                    stable: true,
+                    child: Text(
                       '${Translations.t('forgeBranch', context)}: ${message.branch}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: cs.onSurfaceVariant,
@@ -2064,12 +2144,15 @@ class _ForgeScreenState extends State<ForgeScreen> {
           Icon(Icons.error_outline, size: 18, color: cs.error),
           const SizedBox(width: 10),
           Expanded(
-            child: TiltLabel(stable: true, child: Text(
-              _runError!,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: cs.onErrorContainer,
+            child: TiltLabel(
+              stable: true,
+              child: Text(
+                _runError!,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: cs.onErrorContainer,
+                ),
               ),
-            )),
+            ),
           ),
         ],
       ),
@@ -2132,17 +2215,20 @@ class _ModelCaptionState extends State<_ModelCaption>
             ),
             const SizedBox(width: 5),
             Flexible(
-              child: TiltLabel(stable: true, child: Text(
-                widget.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.2,
-                  color: cs.onSurfaceVariant.withValues(alpha: 0.45),
+              child: TiltLabel(
+                stable: true,
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.2,
+                    color: cs.onSurfaceVariant.withValues(alpha: 0.45),
+                  ),
                 ),
-              )),
+              ),
             ),
           ],
         ),
@@ -2303,12 +2389,15 @@ class _ThinkingLabelState extends State<_ThinkingLabel>
   Widget build(BuildContext context) {
     final still = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     if (still) {
-      return TiltLabel(stable: true, child: Text(
-        widget.text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: widget.style.copyWith(color: widget.baseColor),
-      ));
+      return TiltLabel(
+        stable: true,
+        child: Text(
+          widget.text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: widget.style.copyWith(color: widget.baseColor),
+        ),
+      );
     }
     return AnimatedBuilder(
       animation: _shine,
@@ -2327,12 +2416,15 @@ class _ThinkingLabelState extends State<_ThinkingLabel>
             ],
             stops: const <double>[0.0, 0.5, 1.0],
           ).createShader(rect),
-          child: TiltLabel(stable: true, child: Text(
-            widget.text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: widget.style.copyWith(color: Colors.white),
-          )),
+          child: TiltLabel(
+            stable: true,
+            child: Text(
+              widget.text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: widget.style.copyWith(color: Colors.white),
+            ),
+          ),
         );
       },
     );
@@ -2444,12 +2536,15 @@ class _PillLabelState extends State<_PillLabel>
     return height;
   }
 
-  Widget _text(String text, TextStyle style) => TiltLabel(stable: true, child: Text(
-    text,
-    maxLines: 1,
-    softWrap: false,
-    overflow: TextOverflow.visible,
-    textAlign: TextAlign.center,
-    style: style,
-  ));
+  Widget _text(String text, TextStyle style) => TiltLabel(
+    stable: true,
+    child: Text(
+      text,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.visible,
+      textAlign: TextAlign.center,
+      style: style,
+    ),
+  );
 }

@@ -871,7 +871,7 @@ const Map<String, String> _en = {
   'devPromptUnsaved': 'Changes not saved yet',
   'devPromptSaveError': 'Could not save. Tap Save to try again.',
   'devPromptSave': 'Save',
-  'forgeTitle': 'Ada’s Metaverse',
+  'forgeTitle': 'AdaCode',
   'forgeSubtitle':
       'Chat with the agent: ask about the code or ask it to change it.',
   'forgeTokenSection': 'GITHUB ACCESS',

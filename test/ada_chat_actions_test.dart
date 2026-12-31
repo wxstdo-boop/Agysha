@@ -92,7 +92,7 @@ void main() {
 
     await frames(18);
     final regen = find.byKey(const ValueKey('ada_regenerate'));
-    final clear = find.byIcon(Icons.delete_sweep_outlined);
+    final clear = find.byKey(const ValueKey('ada_clear_chat'));
     expect(regen, findsOneWidget);
     expect(find.byIcon(Icons.delete_outline_rounded), findsNothing);
     final gift = find.byKey(const ValueKey('ada_body_1'));

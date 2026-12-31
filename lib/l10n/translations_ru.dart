@@ -883,7 +883,7 @@ const Map<String, String> _ru = {
   'devPromptUnsaved': 'Есть несохранённые изменения',
   'devPromptSaveError': 'Не удалось сохранить. Нажмите «Сохранить».',
   'devPromptSave': 'Сохранить',
-  'forgeTitle': 'Метавселенная Ады',
+  'forgeTitle': 'AdaCode',
   'forgeSubtitle': 'Живой чат с агентом: спроси о коде или попроси изменить.',
   'forgeTokenSection': 'ДОСТУП К GITHUB',
   'forgeTokenHint': 'Classic token: права repo (Contents, Pull requests).',

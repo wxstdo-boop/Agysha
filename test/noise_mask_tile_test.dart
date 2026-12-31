@@ -87,7 +87,7 @@ void main() {
     expect(between, isNot(contains('ListTile(')));
   });
 
-  test('Метавселенная Ады вынесена над экспериментальными настройками', () {
+  test('AdaCode вынесена над экспериментальными настройками', () {
     final source = File('lib/screens/settings_dev_tools.dart').readAsStringSync();
     expect(source, contains('featured: ListTile('));
     expect(source.indexOf('forgeTitle'), inInclusiveRange(0, source.indexOf('const NoiseMaskTile')));

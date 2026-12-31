@@ -125,7 +125,7 @@ void main() {
     for (final entry in ['Рай разработчика', 'Agysha']) {
       expect(find.byType(DeveloperCornerScreen), findsOneWidget);
       expect(tester.getTopLeft(find.text('Отладка')).dy,
-          greaterThan(tester.getTopLeft(find.text('Метавселенная Ады')).dy));
+          greaterThan(tester.getTopLeft(find.text('AdaCode')).dy));
       expect(tester.getTopLeft(find.text('Отладка')).dy,
           lessThan(tester.getTopLeft(find.text('Шумоподавление')).dy));
       navigatorKey.currentState!.pop();

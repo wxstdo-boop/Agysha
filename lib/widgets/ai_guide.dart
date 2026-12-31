@@ -14,6 +14,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'agysha_bunny.dart';
+import 'chat_clear_button.dart';
 import 'press_scale.dart';
 import 'tilt_surface.dart';
 import 'press_splat.dart' show GlassFabTile;
@@ -3995,17 +3996,27 @@ class _AiChatBodyState extends State<_AiChatBody>
                     isDark: isDark,
                   ),
                   const SizedBox(width: 4),
-                  _buildHeaderButton(
-                    icon: const Icon(Icons.delete_sweep_outlined),
-                    tooltip: Translations.t(
+                  // Та же комета, что и в «AdaCode»: один знак очистки чата
+                  // на всё приложение. Двойное нажатие по-прежнему удаляет
+                  // последние два сообщения.
+                  SmoothTooltip(
+                    message: Translations.t(
                       'clearChatGesture',
                       context,
                       'Двойное удаляет последние два',
                     ),
-                    onTap: _clearChat,
-                    onDoubleTap: _deleteLastTwo,
-                    cs: cs,
-                    isDark: isDark,
+                    preferredAbove: false,
+                    waitDuration: const Duration(milliseconds: 300),
+                    child: ChatClearButton(
+                      key: const ValueKey('ada_clear_chat'),
+                      semanticLabel: Translations.t(
+                        'clearChatGesture',
+                        context,
+                        'Двойное удаляет последние два',
+                      ),
+                      onPressed: _clearChat,
+                      onDoubleTap: () => unawaited(_deleteLastTwo()),
+                    ),
                   ),
                   const SizedBox(width: 4),
                   // Свернуть чат в плавающее окошко (режим «в окне»)

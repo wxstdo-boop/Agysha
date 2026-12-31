@@ -56,7 +56,7 @@ void main() {
       final chatContext = navigatorKey.currentState!.overlay!.context;
       showAiGuideChat(chatContext);
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.byIcon(Icons.delete_sweep_outlined), findsOneWidget);
+      expect(find.byKey(const ValueKey('ada_clear_chat')), findsOneWidget);
       expect(find.byIcon(Icons.record_voice_over_outlined), findsNothing);
       navigatorKey.currentState!.pop();
       await tester.pump(const Duration(milliseconds: 600));

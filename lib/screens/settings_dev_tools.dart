@@ -270,7 +270,7 @@ extension _SettingsDevTools on _SettingsScreenState {
               ),
               leading: const _ThemedSettingIcon(Icons.public_rounded),
               title: _SettingsTiltText(
-                Translations.t('forgeTitle', routeContext, 'Метавселенная Ады'),
+                Translations.t('forgeTitle', routeContext, 'AdaCode'),
               ),
               subtitle: _SettingsTiltText(
                 Translations.t('forgeSubtitle', routeContext),

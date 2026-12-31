@@ -893,7 +893,7 @@ const Map<String, String> _fr = {
   'devPromptUnsaved': 'Modifications non enregistrées',
   'devPromptSaveError': 'Échec de l’enregistrement. Appuyez sur Enregistrer.',
   'devPromptSave': 'Enregistrer',
-  'forgeTitle': 'Métavers d’Ada',
+  'forgeTitle': 'AdaCode',
   'forgeSubtitle':
       'Discussion avec l’agent : pose une question ou demande une modification.',
   'forgeTokenSection': 'ACCÈS GITHUB',

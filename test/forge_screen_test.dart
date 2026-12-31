@@ -14,6 +14,8 @@ import 'package:agysha/services/forge_agent.dart';
 import 'package:agysha/services/forge_chat_store.dart';
 import 'package:agysha/services/forge_service.dart';
 import 'package:agysha/services/json_file.dart';
+import 'package:agysha/utils/design_tokens.dart';
+import 'package:agysha/widgets/chat_clear_button.dart';
 
 /// Жалоба: «вставленный токен не сохраняется». Проверяем именно это —
 /// токен, положенный в хранилище, при новом открытии экрана подставляется
@@ -582,7 +584,74 @@ void main() {
     await tester.pumpAndSettle();
 
     // Раньше кнопка появлялась только с первым сообщением: шапка прыгала.
-    expect(find.byIcon(Icons.cleaning_services_rounded), findsOneWidget);
+    // Теперь это свой знак-комета, и без истории он на месте, но неактивен.
+    expect(find.byType(ChatClearButton), findsOneWidget);
+    expect(
+      tester.widget<ChatClearButton>(find.byType(ChatClearButton)).onPressed,
+      isNull,
+    );
+  });
+
+  testWidgets('заголовок экрана — «AdaCode» в стиле разделов настроек', (
+    tester,
+  ) async {
+    final service = ForgeService(
+      client: _okClient(),
+      store: InMemoryForgeTokenStore(),
+    );
+    await tester.pumpWidget(
+      _wrap(
+        ForgeScreen(owner: 'wxstdo-boop', repo: 'agysha', service: service),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final title = tester.widget<Text>(find.text('AdaCode'));
+    final cs = Theme.of(tester.element(find.text('AdaCode'))).colorScheme;
+    expect(title.style?.fontWeight, cs.sectionHeading.fontWeight);
+    expect(title.style?.color, cs.sectionHeading.color);
+  });
+
+  testWidgets('вход: блоки проявляются ступенями, а не появляются рывком', (
+    tester,
+  ) async {
+    final service = ForgeService(
+      client: _okClient(),
+      store: InMemoryForgeTokenStore(),
+    );
+    await tester.pumpWidget(
+      _wrap(
+        ForgeScreen(owner: 'wxstdo-boop', repo: 'agysha', service: service),
+      ),
+    );
+    // Первый кадр после входа запускает контроллер (его тик ещё нулевой),
+    // затем сдвигаем время в середину входной лестницы: таблетка модели уже
+    // проявляется, но ещё не полностью, а токен и чат только начинают.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    final pillFades = tester
+        .widgetList<FadeTransition>(
+          find.ancestor(
+            of: find.textContaining('Авто'),
+            matching: find.byType(FadeTransition),
+          ),
+        )
+        .map((f) => f.opacity.value)
+        .toList();
+    expect(pillFades.any((v) => v > 0 && v < 1), isTrue);
+
+    await tester.pumpAndSettle();
+    final settled = tester
+        .widgetList<FadeTransition>(
+          find.ancestor(
+            of: find.textContaining('Авто'),
+            matching: find.byType(FadeTransition),
+          ),
+        )
+        .map((f) => f.opacity.value)
+        .toList();
+    expect(settled, isNotEmpty);
+    expect(settled.every((v) => v == 1), isTrue);
   });
 
   testWidgets('поле токена скрыто и без «глазка»', (tester) async {
