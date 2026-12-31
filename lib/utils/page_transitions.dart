@@ -219,7 +219,7 @@ Route<T> refreshSplashRoute<T>(Widget page) {
 Route<T> homeEntryRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
     settings: RouteSettings(name: page.runtimeType.toString()),
-    transitionDuration: _routeDuration(const Duration(milliseconds: 760)),
+    transitionDuration: _routeDuration(const Duration(milliseconds: 560)),
     reverseTransitionDuration: _routeDuration(
       const Duration(milliseconds: 220),
     ),
@@ -232,7 +232,7 @@ Route<T> homeEntryRoute<T>(Widget page) {
         decoration: bootScreenDecoration(context),
         child: FadeTransition(
           opacity: animation.drive(CurveTween(
-            curve: const Interval(.07, 1, curve: Curves.easeInOutSine),
+            curve: const Interval(.035, 1, curve: Curves.easeInOutSine),
           )),
           child: RepaintBoundary(child: child),
         ),
@@ -320,6 +320,7 @@ class HomePinRoute extends PageRouteBuilder<void> {
 
   void _onLifecycleChange(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed &&
+        controller?.isAnimating == true &&
         animation?.status == AnimationStatus.forward) {
       controller!.value = 1;
     }
