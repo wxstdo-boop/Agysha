@@ -112,13 +112,9 @@ class _EmptyChatPlaceholder extends StatelessWidget {
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
-        // Пустой чат раньше висел абсолютно мёртвым текстом. Теперь плашка
-        // проявляется каскадом и медленно «дышит» — экран выглядит живым,
-        // пока пользователь ничего не написал.
-        child: StaggerIn(
-          index: 0,
+        child: RepaintBoundary(
           child: GentleFloat(
-            amplitude: 4,
+            amplitude: 2,
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Column(
@@ -136,7 +132,10 @@ class _EmptyChatPlaceholder extends StatelessWidget {
                   ),
                   // Компактный стрик: появляется плавно, когда есть что показать.
                   const SizedBox(height: 14),
-                  const HotStreakPill(),
+                  const SizedBox(
+                    height: 36,
+                    child: Center(widthFactor: 1, child: HotStreakPill()),
+                  ),
                 ],
               ),
             ),

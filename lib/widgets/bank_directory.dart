@@ -120,9 +120,10 @@ class _BankDirectorySectionState extends State<BankDirectorySection> {
                   title: _BankCount(
                     _label(context, 'TotalEntries'),
                     (_registryCounts[registry] ??= _uniqueBanks([
-                      ...registry.names,
-                      ...walletOperators.keys,
-                    ]).length) + telegramWallets.length,
+                          ...registry.names,
+                          ...walletOperators.keys,
+                        ]).length) +
+                        telegramWallets.length,
                   ),
                   subtitle: _RegistryTime(registry.date),
                   trailing: const Icon(Icons.chevron_right_rounded),
@@ -608,11 +609,12 @@ class _BankPickerState extends State<_BankPicker>
                                               _label(context, 'OnlyRatings'),
                                               maxLines: 1,
                                               overflow: TextOverflow.clip,
-                                              style: theme.textTheme.labelLarge!.copyWith(
-                                                inherit: false,
-                                                color: ink,
-                                                fontWeight: FontWeight.w700,
-                                              ),
+                                              style: theme.textTheme.labelLarge!
+                                                  .copyWith(
+                                                    inherit: false,
+                                                    color: ink,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
                                             ),
                                           ),
                                         ),
@@ -639,7 +641,9 @@ class _BankPickerState extends State<_BankPicker>
                   sliver: matches.isEmpty
                       ? const SliverToBoxAdapter(
                           child: Center(
-                            child: TiltLabel(child: Text('Ничего не найдено 🎃')),
+                            child: TiltLabel(
+                              child: Text('Ничего не найдено 🎃'),
+                            ),
                           ),
                         )
                       : SliverList.builder(
@@ -650,6 +654,13 @@ class _BankPickerState extends State<_BankPicker>
                             );
                             final products =
                                 _products[matches[index]] ?? const <String>[];
+                            final loyal =
+                                _query.trim().isEmpty &&
+                                p2pPersonFriendly(matches[index]);
+                            final actionIndex = products.indexWhere(
+                              virtualCardApplications.containsKey,
+                            );
+                            final separateBadge = loyal && actionIndex < 0;
                             return Container(
                               key: ValueKey(matches[index]),
                               margin: const EdgeInsets.only(bottom: 8),
@@ -704,7 +715,27 @@ class _BankPickerState extends State<_BankPicker>
                                           ),
                                           if (virtualCardApplications[product]
                                               case final url?)
-                                            _CardApplication(url),
+                                            FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  _CardApplication(url),
+                                                  if (loyal &&
+                                                      product ==
+                                                          products[actionIndex]) ...[
+                                                    const SizedBox(width: 6),
+                                                    const _P2PLoyalPill(),
+                                                  ],
+                                                ],
+                                              ),
+                                            )
+                                          else if (cardGuides[product]
+                                              case final guide?)
+                                            _CardApplication(
+                                              guide.url,
+                                              caption: guide.caption,
+                                            ),
                                         ],
                                         if (walletOperators.containsKey(
                                           matches[index],
@@ -731,11 +762,7 @@ class _BankPickerState extends State<_BankPicker>
                                               style: theme.textTheme.labelSmall,
                                             ),
                                           ),
-                                        if (rating != null ||
-                                            _query.trim().isEmpty &&
-                                                p2pPersonFriendly(
-                                                  matches[index],
-                                                ))
+                                        if (rating != null || separateBadge)
                                           Padding(
                                             padding: const EdgeInsets.only(
                                               top: 5,
@@ -748,15 +775,9 @@ class _BankPickerState extends State<_BankPicker>
                                                   if (rating != null)
                                                     _CreditRatingPill(rating),
                                                   if (rating != null &&
-                                                      _query.trim().isEmpty &&
-                                                      p2pPersonFriendly(
-                                                        matches[index],
-                                                      ))
+                                                      separateBadge)
                                                     const SizedBox(width: 6),
-                                                  if (_query.trim().isEmpty &&
-                                                      p2pPersonFriendly(
-                                                        matches[index],
-                                                      ))
+                                                  if (separateBadge)
                                                     const _P2PLoyalPill(),
                                                 ],
                                               ),
@@ -809,12 +830,16 @@ const _mtsCard = 'https://mtsdengi.ru/karti/debet-mts-dengi-virtual/';
 const _yuCard = 'https://yoomoney.ru/cards/virtual';
 
 class _CardApplication extends StatelessWidget {
-  const _CardApplication(this.url);
+  const _CardApplication(this.url, {this.caption});
+  final String? caption;
   final String url;
 
   Future<void> _open(BuildContext context) async {
     try {
-      if (await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)) {
+      if (await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      )) {
         return;
       }
     } on Exception {
@@ -848,12 +873,22 @@ class _CardApplication extends StatelessWidget {
         icon: const SizedBox(
           width: 21,
           height: 18,
-          child: Stack(children: [
-            Positioned(left: 0, bottom: 0, child: Icon(Icons.credit_card_rounded, size: 17)),
-            Positioned(right: 0, top: 0, child: Icon(Icons.auto_awesome_rounded, size: 10)),
-          ]),
+          child: Stack(
+            children: [
+              Positioned(
+                left: 0,
+                bottom: 0,
+                child: Icon(Icons.credit_card_rounded, size: 17),
+              ),
+              Positioned(
+                right: 0,
+                top: 0,
+                child: Icon(Icons.auto_awesome_rounded, size: 10),
+              ),
+            ],
+          ),
         ),
-        label: Text(_label(context, 'ApplyCard')),
+        label: Text(caption ?? _label(context, 'ApplyCard')),
       ),
     );
   }
@@ -1127,7 +1162,35 @@ const walletOperators = <String, String>{
 };
 
 // Отдельные продукты, не дополнительные банковские лицензии.
+const cardGuides = {
+  'Виртуальная «Мир» ИК Банка': (
+    caption: 'Условия',
+    url: 'https://icbru.ru/service-fiz/carding/',
+  ),
+  'Виртуальная карта Уралпромбанка': (
+    caption: 'Как оформить',
+    url: 'https://www.uralprombank.ru/news/vash-put-v-uralprombank-onlain',
+  ),
+  'Цифровая карта Датабанка · нужна действующая карта': (
+    caption: 'Как оформить',
+    url: 'https://databank.ru/person/cards/cifrovaya-karta/',
+  ),
+  'Виртуальная карта «Центр-инвест» в приложении': (
+    caption: 'Условия',
+    url: 'https://www.centrinvest.ru/for-individuals/cards/debet-cards/pens',
+  ),
+  'Виртуальная карта Свой Банк': (
+    caption: 'У партнёров',
+    url: 'https://svoi.ru/cards/virtual-card/',
+  ),
+};
+
 const virtualCards = <String, String>{
+  'Виртуальная «Мир» ИК Банка': 'ИК Банк',
+  'Виртуальная карта Уралпромбанка': 'Уралпромбанк',
+  'Цифровая карта Датабанка · нужна действующая карта': 'Датабанк',
+  'Виртуальная карта «Центр-инвест» в приложении': 'Центр-инвест',
+
   // Страницы эмитентов и каталог предложений приведены в README.
   'Виртуальная МТС Деньги': 'МТС Банк',
   'Виртуальная карта Свой Банк': 'Свой Банк',
@@ -1185,6 +1248,11 @@ Iterable<String> _uniqueBanks(List<String> banks) {
 
 // Only exact registry identities receive product links.
 const _issuerNames = {
+  'ИК Банк': 'АО "ИК Банк"',
+  'Уралпромбанк': 'АО "УРАЛПРОМБАНК"',
+  'Датабанк': 'АО "Датабанк"',
+  'Центр-инвест': 'ПАО КБ "Центр-инвест"',
+
   'МТС Банк': 'ПАО "МТС-Банк"',
   'Свой Банк': 'АО "Свой Банк"',
   'ЮМани': 'ООО НКО "ЮМани"',

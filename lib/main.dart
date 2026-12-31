@@ -1204,8 +1204,9 @@ class AgyshaAppState extends State<AgyshaApp>
     _windowSync = Timer(Duration(milliseconds: wait), () async {
       if (!mounted) return;
       try {
-        await const MethodChannel('agysha/window_surface')
-            .invokeMethod<void>('surface', value);
+        await const MethodChannel(
+          'agysha/window_surface',
+        ).invokeMethod<void>('surface', value);
       } on MissingPluginException {
         _windowSurface = null;
       } on PlatformException {
@@ -2327,9 +2328,12 @@ class AgyshaAppState extends State<AgyshaApp>
       residentVariant: _residentVariant,
       cyberVariant: _cyberVariant,
     );
-    final built = baseTheme.copyWith(extensions: [
-      ...baseTheme.extensions.values, LabelInk.from(baseTheme.colorScheme),
-    ]);
+    final built = baseTheme.copyWith(
+      extensions: [
+        ...baseTheme.extensions.values,
+        LabelInk.from(baseTheme.colorScheme),
+      ],
+    );
     if (_recentThemes.length >= 8) {
       _recentThemes.remove(_recentThemes.keys.first);
     }
@@ -2704,6 +2708,22 @@ class AgyshaAppState extends State<AgyshaApp>
                 );
               })();
 
+        final lightTheme = _buildCachedTheme(
+          lightScheme,
+          isDark: false,
+          isGrokStyle: isGrokStyle,
+        );
+        final darkTheme = _buildCachedTheme(
+          darkScheme,
+          isDark: true,
+          isGrokStyle: isGrokStyle,
+        );
+        final dark =
+            themeMode == ThemeMode.dark ||
+            (themeMode == ThemeMode.system &&
+                MediaQuery.platformBrightnessOf(context) == Brightness.dark);
+        final taskColor =
+            (dark ? darkTheme : lightTheme).scaffoldBackgroundColor;
         return MaterialApp(
           title: 'Agysha',
           debugShowCheckedModeBanner: false,
@@ -2716,16 +2736,10 @@ class AgyshaAppState extends State<AgyshaApp>
           locale: resolved,
           supportedLocales: const [Locale('en'), Locale('ru'), Locale('fr')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          theme: _buildCachedTheme(
-            lightScheme,
-            isDark: false,
-            isGrokStyle: isGrokStyle,
-          ),
-          darkTheme: _buildCachedTheme(
-            darkScheme,
-            isDark: true,
-            isGrokStyle: isGrokStyle,
-          ),
+          // Android fills the task preview with this colour while resizing.
+          color: taskColor.withAlpha(255),
+          theme: lightTheme,
+          darkTheme: darkTheme,
           themeMode: themeMode,
           // Цвета тем переходят плавно. Шрифт не входит в ThemeData и не
           // участвует в этом переходе — он меняется сразу, как язык.
@@ -2786,8 +2800,9 @@ class AgyshaAppState extends State<AgyshaApp>
                       fit: StackFit.expand,
                       children: [
                         ColoredBox(
-                          color: Theme.of(context).colorScheme.surface
-                              .withAlpha(255),
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.surface.withAlpha(255),
                         ),
                         // Фон «IT-шника» — самый нижний слой: у темы
                         // прозрачные экраны, и терминал просвечивает сквозь
