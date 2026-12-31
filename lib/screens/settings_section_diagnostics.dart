@@ -11,6 +11,7 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
     const SizedBox(height: 8),
     _searchable(
       const [
+        'рай разработчика',
         'уголок разработчика',
         'разработчик',
         'отладка',
@@ -73,7 +74,7 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
                     highlightColor: Colors.transparent,
                     hoverColor: Colors.transparent,
                     focusColor: Colors.transparent,
-                    onTap: _devOpening ? null : _showDevToolsScreen,
+                    onTap: _showDevToolsScreen,
                     child: ListTile(
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 14,

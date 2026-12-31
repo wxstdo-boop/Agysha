@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:agysha/main.dart';
+import 'package:agysha/screens/developer_corner_screen.dart';
 import 'package:agysha/screens/settings_screen.dart';
 import 'package:agysha/services/haptics.dart';
 import 'package:agysha/services/json_file.dart';
@@ -100,6 +101,48 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 500));
   }
+
+  testWidgets('Рай разработчика повторно открывается с обеих кнопок', (tester) async {
+    await openSettings(tester);
+    final list = find.byType(Scrollable).first;
+    final footer = find.text('Agysha');
+    await revealInSettings(tester, footer, list);
+    await tester.tap(footer);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    final prompt = tester.widget<DeveloperModePasswordDialog>(
+      find.byType(DeveloperModePasswordDialog),
+    );
+    // Isolate actual file IO from pending startup reads in the fake clock.
+    await tester.runAsync(() async {
+      JsonFile.resetForTesting();
+      JsonFile.useEncryptionKeyForTesting(List<int>.filled(32, 11));
+      await prompt.onUnlock().timeout(const Duration(seconds: 6));
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pump();
+    for (final entry in ['Рай разработчика', 'Agysha']) {
+      expect(find.byType(DeveloperCornerScreen), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Отладка')).dy,
+          greaterThan(tester.getTopLeft(find.text('Метавселенная Ады')).dy));
+      expect(tester.getTopLeft(find.text('Отладка')).dy,
+          lessThan(tester.getTopLeft(find.text('Шумоподавление')).dy));
+      navigatorKey.currentState!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 750));
+      await tester.pump();
+      final target = find.text(entry).last;
+      await tester.ensureVisible(target);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(target);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 900));
+    }
+    expect(find.byType(DeveloperCornerScreen), findsOneWidget);
+    expect(find.byType(DeveloperModePasswordDialog), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('карточка Reality Check: обводка видна всегда, вкл и выкл', (
     tester,

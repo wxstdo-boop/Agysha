@@ -36,6 +36,7 @@ class AdaFreeProvidersCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   TiltLabel(
+                    stable: true,
                     child: Text(
                       Translations.t(
                         'adaFreeProviders',
@@ -47,6 +48,7 @@ class AdaFreeProvidersCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   TiltLabel(
+                    stable: true,
                     child: Text(
                       Translations.t(
                         'adaFreeProvidersDesc',
@@ -56,6 +58,19 @@ class AdaFreeProvidersCard extends StatelessWidget {
                       ),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  TiltLabel(
+                    stable: true,
+                    child: Text(
+                      Translations.t('adaProviderPrivacy', context),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant.withValues(
+                          alpha: .84,
+                        ),
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),

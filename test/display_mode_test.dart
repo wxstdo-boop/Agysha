@@ -14,6 +14,22 @@ void main() {
 
   setUp(DisplayMode.debugReset);
 
+  testWidgets('повтор после сбоя не возвращает старый лимит 60 Гц', (tester) async {
+    final caps = <bool>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'setRefreshCap') return null;
+      caps.add((call.arguments as Map)['cap'] as bool);
+      return caps.length != 1;
+    });
+    DisplayMode.configure(allowHighRefresh: false);
+    await tester.idle();
+    DisplayMode.configure(allowHighRefresh: true);
+    await tester.pump();
+    await tester.pump();
+    expect(caps, [true, false]);
+  });
+
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);

@@ -51,6 +51,9 @@ class BankDirectoryController extends ValueNotifier<BankRegistry> {
   }
 }
 
+// Do not rescan and normalize the entire registry on balance changes.
+final _registryCounts = Expando<int>();
+
 class BankDirectorySection extends StatefulWidget {
   const BankDirectorySection({super.key, this.controller});
   final BankDirectoryController? controller;
@@ -116,9 +119,10 @@ class _BankDirectorySectionState extends State<BankDirectorySection> {
                   leading: const Icon(Icons.account_balance_rounded),
                   title: _BankCount(
                     _label(context, 'TotalEntries'),
-                    _uniqueBanks(registry.names).length +
-                        walletOperators.length +
-                        telegramWallets.length,
+                    (_registryCounts[registry] ??= _uniqueBanks([
+                      ...registry.names,
+                      ...walletOperators.keys,
+                    ]).length) + telegramWallets.length,
                   ),
                   subtitle: _RegistryTime(registry.date),
                   trailing: const Icon(Icons.chevron_right_rounded),

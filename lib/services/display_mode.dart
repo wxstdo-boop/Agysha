@@ -17,7 +17,7 @@ import 'package:flutter/widgets.dart' show WidgetsBinding;
 ///  * по умолчанию приложение просит 60 Гц — сцена растеризуется 7–11 мс, а
 ///    120-герцовому кадру нужно 8.3, и телефон показывает рваные ~90 fps;
 ///  * «Оптимизация» держит 60 Гц принудительно;
-///  * «разрешить высокую частоту» (уголок разработчика) отдаёт экран системе.
+///  * «разрешить высокую частоту» (уголок разработчика) запрашивает до 120 Гц.
 /// На не-Android и при любой ошибке платформы — тихий no-op.
 /// Что платформа говорит про частоту окна прямо сейчас.
 class DisplayStats {
@@ -68,7 +68,7 @@ abstract final class DisplayMode {
     unawaited(_applyCap(_optimize || !_allowHighRefresh));
   }
 
-  static bool _retried = false;
+  static int _request = 0;
 
   /// Ставит режим и один раз повторяет попытку после первого кадра.
   ///
@@ -77,15 +77,16 @@ abstract final class DisplayMode {
   /// молча терялся — приложение оставалось на 120 Гц. Один повтор после
   /// первого кадра это закрывает и больше ничего не стоит.
   static Future<void> _applyCap(bool cap) async {
+    final request = ++_request;
     final applied = await setRefreshCap(cap);
+    if (request != _request) return;
     // Логируем фактические числа сразу: если прошивка предпочтение
     // проигнорировала, в кадре останется 120 — и это видно в панели.
     unawaited(readState());
-    if (applied || _retried) return;
-    _retried = true;
+    if (applied) return;
     try {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        unawaited(setRefreshCap(cap));
+        if (request == _request) unawaited(setRefreshCap(cap));
       });
     } catch (_) {
       // Биндинга ещё нет (вызов до runApp) — повтор не нужен: следующий
@@ -98,10 +99,11 @@ abstract final class DisplayMode {
   static void debugReset() {
     _allowHighRefresh = false;
     _optimize = false;
+    _request++;
     _applied = false;
   }
 
-  /// true — просить 60-герцовый режим, false — вернуть системный выбор.
+  /// true — просить 60-герцовый режим, false — предпочесть до 120 Гц.
   ///
   /// Возвращает true, если платформа применила предпочтение. Не бросает:
   /// прошивка может проигнорировать режим, это не повод ронять вызывающего.

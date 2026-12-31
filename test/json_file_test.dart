@@ -37,6 +37,22 @@ void main() {
     JsonFile.resetForTesting();
   });
 
+  test('parallel reads share one lock until an intervening write', () async {
+    await JsonFile.write('settings', '{"version":1}');
+    final batch = List.generate(16, (_) => JsonFile.read('settings'));
+    expect(batch.toSet(), hasLength(1));
+    final write = JsonFile.write('settings', '{"version":2}');
+    final after = JsonFile.read('settings');
+    expect(after, isNot(same(batch.first)));
+    expect(await Future.wait(batch), everyElement('{"version":1}'));
+    await write;
+    expect(await after, '{"version":2}');
+    final delete = JsonFile.remove('settings');
+    final empty = JsonFile.read('settings');
+    await delete;
+    expect(await empty, isNull);
+  });
+
   /// Подменяет настоящий Keystore простым словарём, чтобы тест шёл по
   /// реальному пути `_encryptionKey` → чтение ключа, а не в обход него.
   Map<String, String> fakeSecureStorage() {

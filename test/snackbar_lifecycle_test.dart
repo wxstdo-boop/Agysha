@@ -182,7 +182,7 @@ void main() {
 
     await tester.tap(find.text('удалить'));
     await fadeIn(tester);
-    await tester.pump(const Duration(seconds: 8));
+    await tester.pump(const Duration(seconds: 3));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Привычка удалена'), findsOneWidget);
     final action = find.text('Отменить');
@@ -203,6 +203,16 @@ void main() {
 
     expect(restored, 1);
     expect(find.text('Привычка удалена'), findsNothing);
+    await tester.tap(find.text('удалить'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 3500));
+    expect(find.text('Отменить'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 950));
+    await tester.pump();
+    expect(find.text('Отменить'), findsNothing);
+    expect(restored, 1);
     expect(tester.takeException(), isNull);
   });
 

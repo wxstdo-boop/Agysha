@@ -694,6 +694,7 @@ const Map<String, String> _en = {
   'geminiKey': 'Gemini key (optional — the best, hottest Ada)',
   'geminiKeyHint': 'Paste your Google AI Studio key',
   'adaFreeProviders': 'Free, no key',
+  'adaProviderPrivacy': 'These providers may collect information.',
   'adaFreeProvidersDesc':
       'Kilo, Pollinations and AI Horde answer without any key.',
   'freeFallbacks': 'Free fallbacks:',
@@ -1122,7 +1123,7 @@ const Map<String, String> _en = {
   'italic': 'Italic',
   'highRefreshTitle': 'Allow high refresh rate',
   'highRefreshSubtitle':
-      'The app runs at 60 Hz by default so every frame fits the budget. Turn on for the full 120 Hz — motion may look uneven.',
+      'Request up to 120 Hz on supported displays. Optimization limits the app to 60 Hz. The device chooses the actual rate.',
   'berserkCardTitle': 'MAXIMUM BERSERK LEVEL UPGRADE',
   'berserkCardSubtitle':
       'Hold the “+” on any screen — a mode of personal power and focus opens.',

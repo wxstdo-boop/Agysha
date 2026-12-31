@@ -142,6 +142,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 850));
     expect(hint, findsNothing);
     expect(footer, findsOneWidget);
+    final server = find.text('Серверная часть приложения');
+    await tester.scrollUntilVisible(server, 120, scrollable: walletScroll);
+    expect(tester.getTopLeft(server).dy, greaterThan(tester.getBottomLeft(footer).dy));
     expect(find.textContaining('(<15 000'), findsNothing);
     expect(find.byType(ChoiceChip), findsNothing);
 

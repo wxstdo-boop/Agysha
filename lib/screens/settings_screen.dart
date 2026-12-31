@@ -220,6 +220,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _autoExport = false;
   bool _experimental = false;
   bool _devMode = false;
+  bool _devModeChanged = false;
   bool _perfectionism = false;
   bool _berserk = false;
   bool _haptics = true;
@@ -234,11 +235,6 @@ class _SettingsScreenState extends State<SettingsScreen>
   late AnimationController _perfController;
   late Animation<double> _perfScale;
   late Animation<double> _perfFade;
-
-  /// Защита «Уголка разработчика» от многократных тапов: пока диалог/экран
-  /// открываются, повторные тапы по плитке не наслаивают вторую откры-
-  /// вающуюся настройку.
-  bool _devOpening = false;
 
   /// Каскад «входа» отыгран для плиток, которые были на экране при открытии.
   /// ListView строит остальные лениво — уже во время прокрутки, — и для них
@@ -474,6 +470,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   Future<void> _loadDevMode() async {
     final v = await SettingsService.loadDevMode();
+    if (!mounted || _devModeChanged) return;
     _devMode = v;
     // Сразу устанавливаем значение без создания лишних кадров анимации.
     _perfController.value = v ? 1.0 : 0.0;
@@ -653,7 +650,11 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   void _onSearchChanged(String value) {
     if (value == _query) return;
-    setState(() => _query = value);
+    // The field paints its own text. Only the clear button / padding depend
+    // on emptiness, and the result list is already debounced below.
+    final toggleClear = value.isEmpty != _query.isEmpty;
+    _query = value;
+    if (toggleClear) setState(() {});
     _searchDebounce?.cancel();
     if (value.trim().isEmpty) {
       if (_appliedQuery.isNotEmpty) setState(() => _appliedQuery = '');
