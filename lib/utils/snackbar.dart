@@ -218,7 +218,7 @@ class _UndoBatch {
       message: actions.length == 1 ? message : '$message (${actions.length})',
       icon: Icons.delete_outline_rounded,
       iconColor: Colors.orange,
-      duration: const Duration(seconds: 10),
+      duration: const Duration(seconds: 5),
       groupKey: group,
       actionLabel: label,
       onAction: restore,
@@ -481,8 +481,12 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
 
   void _scheduleDismiss() {
     _dismissTimer?.cancel();
+    final undo = hasAction && _icon == Icons.delete_outline_rounded;
+    // Include the existing fade in the five seconds allotted for undo.
     _dismissTimer = Timer(
-      _duration,
+      undo && _duration == const Duration(seconds: 5)
+          ? _duration - const Duration(milliseconds: 900)
+          : _duration,
       () => dismissOut(ms: widget.isUpdate ? 520 : 900, resumeOnRepeat: true),
     );
     _armHardStop();

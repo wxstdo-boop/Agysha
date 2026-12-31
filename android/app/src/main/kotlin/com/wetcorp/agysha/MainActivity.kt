@@ -430,17 +430,27 @@ class MainActivity : AudioServiceActivity() {
     private fun applyRefreshCap(cap: Boolean): Boolean {
         return try {
             val attrs = window.attributes
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
+            val display = windowManager.defaultDisplay
+            val current = display.mode
+            // A refresh preference must never change the display resolution.
+            val modes = display.supportedModes.filter {
+                it.physicalWidth == current.physicalWidth &&
+                    it.physicalHeight == current.physicalHeight
+            }.toTypedArray()
+            if (modes.isEmpty()) return false
             if (!cap) {
+                val high = modes.filter { it.refreshRate > 60.6f && it.refreshRate <= 120.6f }
+                    .maxByOrNull { it.refreshRate }
+                val rate = high?.refreshRate ?: 0f
                 cappedModeId = 0
-                if (attrs.preferredDisplayModeId == 0 && attrs.preferredRefreshRate == 0f) return true
+                if (attrs.preferredDisplayModeId == 0 && attrs.preferredRefreshRate == rate) return true
+                // Leave adaptive switching and power-saving decisions to Android.
                 attrs.preferredDisplayModeId = 0
-                attrs.preferredRefreshRate = 0f
+                attrs.preferredRefreshRate = rate
                 window.attributes = attrs
                 return true
             }
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
-            val modes = windowManager.defaultDisplay.supportedModes
-            if (modes.isEmpty()) return false
             val target = pickSixty(modes)
             cappedModeId = target.modeId
             if (attrs.preferredDisplayModeId == target.modeId &&

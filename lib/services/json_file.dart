@@ -69,6 +69,7 @@ class JsonFile {
   // расшифровка «чужим» ключом прошла бы из памяти и не заметила ошибку.
   static SecretKey? _plainCacheKey;
   static final Map<String, Future<void>> _queues = {};
+  static final Map<String, Future<String?>> _queuedReads = {};
   static Directory? _dir;
   static Future<SecretKey>? _keyFuture;
 
@@ -200,6 +201,7 @@ class JsonFile {
     _keyFuture = null;
     _observed.clear();
     _queues.clear();
+    _queuedReads.clear();
   }
 
   static Future<SecretKey> _encryptionKey() =>
@@ -284,6 +286,9 @@ class JsonFile {
     String key,
     Future<T> Function() action,
   ) async {
+    // Every intervening write, removal or other locked operation is a
+    // barrier. A later reader must queue behind it, never join an older read.
+    _queuedReads.remove(key);
     final previous = _queues[key] ?? Future<void>.value();
     final gate = Completer<void>();
     _queues[key] = gate.future;
@@ -312,11 +317,24 @@ class JsonFile {
     }
   }
 
-  static Future<String?> read(String key) => _withKeyLock(key, () async {
-    final value = await _readPlainLocked(key);
-    _observed[key] = value;
-    return value;
-  });
+  static Future<String?> read(String key) {
+    final queued = _queuedReads[key];
+    if (queued != null) return queued;
+
+    // Share only the immutable result of readers waiting for the same lock.
+    // Once disk access starts a later caller must observe external changes.
+    late final Future<String?> result;
+    void detach() {
+      if (identical(_queuedReads[key], result)) _queuedReads.remove(key);
+    }
+    result = _withKeyLock(key, () async {
+      detach();
+      final value = await _readPlainLocked(key);
+      _observed[key] = value;
+      return value;
+    }).whenComplete(detach);
+    return _queuedReads[key] = result;
+  }
 
   static Future<void> write(String key, String value) async {
     final hasBase = _observed.containsKey(key);

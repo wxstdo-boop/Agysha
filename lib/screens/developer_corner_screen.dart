@@ -450,7 +450,9 @@ class _DeveloperModePasswordDialogState
                                           child: TiltLabel(
                                             stable: true,
                                             child: Text(
-                                              widget.code == DeveloperModePasswordDialog.developerCornerCode
+                                              widget.code ==
+                                                      DeveloperModePasswordDialog
+                                                          .developerCornerCode
                                                   ? 'Такси Делюкс'
                                                   : '••••',
                                               style: theme.textTheme.bodyLarge
@@ -567,6 +569,7 @@ class DeveloperCornerScreen extends StatefulWidget {
   final String disableLabel;
   final Future<void> Function() onDisable;
   final Widget? featured;
+  final Widget? diagnostics;
   final List<Widget> children;
   final Color accent;
 
@@ -577,6 +580,7 @@ class DeveloperCornerScreen extends StatefulWidget {
     required this.disableLabel,
     required this.onDisable,
     this.featured,
+    this.diagnostics,
     required this.children,
     required this.accent,
   });
@@ -638,24 +642,33 @@ class _DeveloperCornerScreenState extends State<DeveloperCornerScreen> {
                         accent: widget.accent,
                         child: featured,
                       ),
-                      const SizedBox(height: 16),
                     ],
+                    if (widget.diagnostics case final diagnostics?)
+                      devWavyTile(
+                        context,
+                        accent: widget.accent,
+                        child: diagnostics,
+                      ),
+                    const SizedBox(height: 14),
                     Row(
                       children: [
-                        Icon(
-                          Icons.science_outlined,
-                          size: 18,
-                          color: widget.accent,
+                        ExcludeSemantics(
+                          child: CustomPaint(
+                            size: const Size.square(27),
+                            painter: _ExperimentOrbit(widget.accent),
+                          ),
                         ),
                         const SizedBox(width: 9),
-                        TiltLabel(
-                          stable: true,
-                          child: Text(
-                            widget.controlsLabel,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: widget.accent,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.1,
+                        Expanded(
+                          child: TiltLabel(
+                            stable: true,
+                            child: Text(
+                              widget.controlsLabel,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: widget.accent,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.1,
+                              ),
                             ),
                           ),
                         ),
@@ -819,4 +832,29 @@ class _SquigglyRingPainter extends CustomPainter {
       oldDelegate.color != color ||
       oldDelegate.amplitude != amplitude ||
       oldDelegate.wavelength != wavelength;
+}
+
+class _ExperimentOrbit extends CustomPainter {
+  const _ExperimentOrbit(this.ink);
+  final Color ink;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.translate(size.width / 2, size.height / 2);
+    final pen = Paint()
+      ..isAntiAlias = true
+      ..color = ink.withValues(alpha: .75)
+      ..strokeWidth = 1.45
+      ..style = PaintingStyle.stroke;
+    const orbit = Rect.fromLTWH(-12, -4.8, 24, 9.6);
+    for (var i = 0; i < 3; i++) {
+      canvas.drawOval(orbit, pen);
+      canvas.rotate(math.pi / 3);
+    }
+    pen.style = PaintingStyle.fill;
+    canvas.drawCircle(Offset.zero, 2.45, pen..color = ink);
+    canvas.drawCircle(const Offset(9.8, -2.7), 1.85, pen);
+  }
+
+  @override
+  bool shouldRepaint(_ExperimentOrbit old) => ink != old.ink;
 }

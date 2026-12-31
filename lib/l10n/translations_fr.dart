@@ -707,6 +707,7 @@ const Map<String, String> _fr = {
       'Clé Gemini (optionnelle — l’Ada la plus vive et la plus chaude)',
   'geminiKeyHint': 'Colle ta clé Google AI Studio',
   'adaFreeProviders': 'Gratuit, sans clé',
+  'adaProviderPrivacy': 'Ces fournisseurs peuvent collecter des informations.',
   'adaFreeProvidersDesc':
       'Kilo, Pollinations et AI Horde répondent sans aucune clé.',
   'freeFallbacks': 'Solutions de secours gratuites :',
@@ -1175,7 +1176,7 @@ const Map<String, String> _fr = {
   'italic': 'Italique',
   'highRefreshTitle': 'Autoriser un taux de rafraîchissement élevé',
   'highRefreshSubtitle':
-      "L'application tourne à 60 Hz par défaut pour tenir le budget d'image. Active pour profiter des 120 Hz — le mouvement peut saccader.",
+      'Demander jusqu’à 120 Hz sur les écrans compatibles. L’optimisation limite la fréquence à 60 Hz. Le téléphone choisit la fréquence réelle.',
   'berserkCardTitle': 'MISE À NIVEAU MAXIMALE DU NIVEAU BERSERK',
   'berserkCardSubtitle':
       'Maintenez le « + » sur n’importe quel écran — un mode de force personnelle et de concentration s’ouvre.',

@@ -3,6 +3,7 @@ part of 'settings_screen.dart';
 /// Уголок разработчика: скрытое меню, экран инструментов и диагностика.
 extension _SettingsDevTools on _SettingsScreenState {
   void _showDevModeDialog() {
+    if (ModalRoute.of(context)?.isCurrent == false) return;
     if (_devMode) {
       _showDevToolsScreen();
       return;
@@ -37,6 +38,7 @@ extension _SettingsDevTools on _SettingsScreenState {
               onUnlock: () async {
                 await SettingsService.saveDevMode(true);
                 if (!mounted || !ctx.mounted) return;
+                _devModeChanged = true;
                 _refresh(() => _devMode = true);
                 _perfController.forward();
                 openToolsAfterClose = true;
@@ -163,17 +165,9 @@ extension _SettingsDevTools on _SettingsScreenState {
   }
 
   Future<void> _showDevToolsScreen() async {
-    if (_devOpening) return;
-    _devOpening = true;
-    try {
-      await _openDevToolsScreen();
-    } finally {
-      _devOpening = false;
-    }
-  }
-
-  Future<void> _openDevToolsScreen() async {
-    if (!mounted) return;
+    // Both entry points check the live route at tap time. Never capture a
+    // disabled callback while the screen underneath is being rebuilt.
+    if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
     await Navigator.of(context).push(
       PageRouteBuilder<void>(
         transitionDuration: const Duration(milliseconds: 580),
@@ -261,6 +255,7 @@ extension _SettingsDevTools on _SettingsScreenState {
             onDisable: () async {
               await SettingsService.saveDevMode(false);
               if (!mounted || !routeContext.mounted) return;
+              _devModeChanged = true;
               _refresh(() => _devMode = false);
               _perfController.reverse();
               Navigator.of(routeContext).pop();
@@ -322,6 +317,33 @@ extension _SettingsDevTools on _SettingsScreenState {
                       }),
                 );
               },
+            ),
+            diagnostics: ListTile(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+              leading: const _ThemedSettingIcon(Icons.bug_report_outlined),
+              title: _SettingsTiltText(
+                Translations.t('debugMenuTitle', routeContext, 'Меню отладки'),
+              ),
+              subtitle: _SettingsTiltText(
+                Translations.t(
+                  'debugMenuCornerHint',
+                  routeContext,
+                  'Проверки, журнал и диагностика',
+                ),
+              ),
+              trailing: ValueListenableBuilder<bool>(
+                valueListenable: DebugService.debugEnabled,
+                builder: (context, unlocked, _) => Icon(
+                  unlocked
+                      ? Icons.arrow_forward_ios_rounded
+                      : Icons.lock_outline_rounded,
+                  size: 16,
+                ),
+              ),
+              onTap: _openDebugMenu,
             ),
             children: [
               // Шумоподавление — первой плиткой: это единственный пункт
@@ -424,50 +446,6 @@ extension _SettingsDevTools on _SettingsScreenState {
                 ),
                 onTap: () => saveHighRefresh(!highRefreshFlag.value),
               ),
-              // Меню отладки — отдельная кнопка уголка и видна только при
-              // включённой отладке: проверки, логирование, журнал и
-              // диагностика живут внутри него, а не разбросаны по уголку.
-              ListenableBuilder(
-                listenable: DebugService.debugEnabled,
-                builder: (context, _) {
-                  if (!DebugService.debugEnabled.value) {
-                    return const SizedBox.shrink();
-                  }
-                  return ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                    leading: const _ThemedSettingIcon(
-                      Icons.bug_report_outlined,
-                    ),
-                    title: _SettingsTiltText(
-                      Translations.t(
-                        'debugMenuTitle',
-                        routeContext,
-                        'Меню отладки',
-                      ),
-                    ),
-                    subtitle: _SettingsTiltText(
-                      Translations.t(
-                        'debugMenuCornerHint',
-                        routeContext,
-                        'Проверки, журнал и диагностика',
-                      ),
-                    ),
-                    trailing: ValueListenableBuilder<bool>(
-                      valueListenable: DebugService.debugEnabled,
-                      builder: (context, unlocked, _) => Icon(
-                        unlocked
-                            ? Icons.arrow_forward_ios_rounded
-                            : Icons.lock_outline_rounded,
-                        size: 16,
-                      ),
-                    ),
-                    onTap: _openDebugMenu,
-                  );
-                },
-              ),
             ],
           );
         },
@@ -483,7 +461,7 @@ extension _SettingsDevTools on _SettingsScreenState {
 
   String _developerCornerTitle(BuildContext context) {
     return switch (LocaleProvider.of(context).languageCode) {
-      'ru' => 'Уголок разработчика',
+      'ru' => 'Рай разработчика',
       'fr' => 'Coin développeur',
       _ => 'Developer corner',
     };

@@ -254,11 +254,18 @@ class _PressScaleState extends State<PressScale> {
   // Retain subscriptions when a parent list or theme rebuilds the button.
   late final Listenable _pressFrames = Listenable.merge([
     _ctrl,
-    _tintAnim,
     _swipeAnim,
     _tiltNotifier,
     _tiltFade,
   ]);
+  // The slower tint can run for hundreds of milliseconds after scale and
+  // tilt settle. Only surfaces that paint it need to rebuild their matrices.
+  // Descendant backgrounds listen independently through PressScaleScope.
+  late final Listenable _tintedFrames = Listenable.merge([_pressFrames, _tintAnim]);
+  bool get _paintsTint => widget.pressTint != null ||
+      widget.reflection != null ||
+      (widget.pressOverlay != null && widget.smoothPressOverlay);
+
   late final CurvedAnimation _pressAnim;
 
   /// Отдельный канал ПОДЛОЖКИ отдачи: фон под пальцем живёт своей, более
@@ -853,7 +860,7 @@ class _PressScaleState extends State<PressScale> {
     // важен: внешним должен остаться масштаб нажатия, иначе матрица наклона
     // перекрывает его и кнопка «не сжимается» для тестов и для глаз.
     final pressed = AnimatedBuilder(
-      animation: _pressFrames,
+      animation: _paintsTint ? _tintedFrames : _pressFrames,
       builder: (context, child) {
         final v = _pressAnim.value * _swipeAnim.value;
         final s = 1.0 + (widget.pressedScale - 1.0) * v;

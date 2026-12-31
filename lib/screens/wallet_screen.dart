@@ -1404,49 +1404,6 @@ class _WalletScreenState extends State<WalletScreen>
             32,
           ),
           children: [
-            if (!_android) ...[
-              Card(
-                margin: EdgeInsets.zero,
-                color: theme.colorScheme.tertiaryContainer,
-                child: Padding(
-                  padding: const EdgeInsets.all(Spacing.md),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.info_outline_rounded,
-                        color: theme.colorScheme.onTertiaryContainer,
-                      ),
-                      const SizedBox(width: Spacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Серверная часть приложения',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: theme.colorScheme.onTertiaryContainer,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: Spacing.xxs),
-                            Text(
-                              'Agysha бесплатна и FOSS как приложение. Рублёвые '
-                              'операции требуют отдельного лицензированного '
-                              'провайдера и договора. Ключи не входят в APK.',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onTertiaryContainer,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: Spacing.md),
-            ],
             IgnorePointer(
               ignoring: _switchingWallet,
               child: WalletFlipCard(
@@ -1853,6 +1810,56 @@ class _WalletScreenState extends State<WalletScreen>
                 ),
               ],
             ),
+            const SizedBox(height: Spacing.sm),
+            const _ServerNotice(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ServerNotice extends StatelessWidget {
+  const _ServerNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: cs.onSurface.withValues(alpha: .055),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: cs.onSurface.withValues(alpha: .10)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.dns_outlined, size: 20, color: cs.onSurface.withValues(alpha: .62)),
+            const SizedBox(width: 10),
+            Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TiltLabel(stable: true, child: Text(
+                  'Серверная часть приложения',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: cs.onSurface.withValues(alpha: .78),
+                  ),
+                )),
+                const SizedBox(height: 4),
+                TiltLabel(stable: true, child: Text(
+                  'Agysha бесплатна и FOSS как приложение. Рублёвые '
+                  'операции требуют отдельного лицензированного '
+                  'провайдера и договора. Ключи не входят в APK.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cs.onSurface.withValues(alpha: .68),
+                  ),
+                )),
+              ],
+            )),
           ],
         ),
       ),

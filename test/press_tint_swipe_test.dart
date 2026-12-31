@@ -10,6 +10,34 @@ import 'package:flutter_test/flutter_test.dart';
 /// владелец видел «резко погасший фон» и при свайпе, и когда удаление
 /// доводилось само.
 void main() {
+  testWidgets('обычная кнопка не перестраивается на хвосте подсветки', (tester) async {
+    var paints = 0;
+    await tester.pumpWidget(MaterialApp(home: Center(
+      child: PressScale(
+        enableTilt: false,
+        duration: const Duration(milliseconds: 100),
+        releaseDuration: const Duration(milliseconds: 110),
+        pressOverlay: (_, progress) {
+          paints++;
+          return const SizedBox.expand();
+        },
+        child: const SizedBox.square(dimension: 80),
+      ),
+    )));
+    final touch = await tester.startGesture(tester.getCenter(find.byType(PressScale)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await touch.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final atRest = paints;
+    for (var i = 0; i < 16; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(paints, atRest);
+  });
+
+
   testWidgets('подложка отдачи тает вместе со свайпом, а не кадром', (
     tester,
   ) async {
