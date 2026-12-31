@@ -269,8 +269,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Всего:').first);
     await tester.pumpAndSettle();
-    final apply = tester.getCenter(find.text('Оформить'));
-    final badge = tester.getCenter(find.text('Реже блокируют'));
+    final row = find.byKey(const ValueKey('ПАО "МТС-Банк"'));
+    final scroll = find
+        .descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(row, 180, scrollable: scroll);
+    await tester.pumpAndSettle();
+    Offset center(String label) =>
+        tester.getCenter(find.descendant(of: row, matching: find.text(label)));
+    final apply = center('Оформить');
+    final badge = center('Реже блокируют');
     expect(apply.dy, closeTo(badge.dy, 2));
     expect(apply.dx, lessThan(badge.dx));
     expect(tester.takeException(), isNull);
