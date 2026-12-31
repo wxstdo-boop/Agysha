@@ -23,6 +23,17 @@ class _TestDirectory extends BankDirectoryController {
 }
 
 void main() {
+  test('Условия выпуска отделены от прямых заявок', () {
+    for (final entry in cardGuides.entries) {
+      expect(virtualCards, contains(entry.key));
+      expect(virtualCardApplications.containsKey(entry.key), isFalse);
+      expect(Uri.parse(entry.value.url).scheme, 'https');
+      expect(
+        licensedBankNames,
+        contains(directoryResults(entry.key, licensedBankNames).single),
+      );
+    }
+  });
   test('Оформление привязано к точному имени и странице продукта', () {
     final entries = directoryResults('', licensedBankNames);
     for (final entry in virtualCardApplications.entries) {
@@ -39,14 +50,20 @@ void main() {
       expect(uri.hasQuery, isFalse);
       expect(uri.host, isIn(['mtsdengi.ru', 'yoomoney.ru', 'bank.ozon.ru']));
     }
-    expect(virtualCardApplications['ООО "ОЗОН Банк"'],
-        'https://bank.ozon.ru/promo/cards/');
-    expect(virtualCardApplications['ПАО "МТС-Банк"'],
-        'https://mtsdengi.ru/karti/debet-mts-dengi-virtual/');
+    expect(
+      virtualCardApplications['ООО "ОЗОН Банк"'],
+      'https://bank.ozon.ru/promo/cards/',
+    );
+    expect(
+      virtualCardApplications['ПАО "МТС-Банк"'],
+      'https://mtsdengi.ru/karti/debet-mts-dengi-virtual/',
+    );
     expect(virtualCardApplications['Цифровая карта Райффайзенбанка'], isNull);
     expect(virtualCards.containsKey('Скидка везде Mir Digital'), isFalse);
-    expect(virtualCardApplications['Карта ЮMoney для онлайн-шопинга'],
-        'https://yoomoney.ru/cards/onlinevirtual');
+    expect(
+      virtualCardApplications['Карта ЮMoney для онлайн-шопинга'],
+      'https://yoomoney.ru/cards/onlinevirtual',
+    );
   });
 
   testWidgets(
@@ -207,7 +224,7 @@ void main() {
         reason: product,
       );
     }
-    expect(directoryResults('виртуальная', licensedBankNames), hasLength(20));
+    expect(directoryResults('виртуальная', licensedBankNames), hasLength(24));
     final banks = directoryResults('', licensedBankNames);
     final total =
         licensedBankNames.length +
@@ -232,6 +249,31 @@ void main() {
         .map((name) => shortBankName(name).toLowerCase().replaceAll('ё', 'е'))
         .toList();
     expect(sorted, orderedEquals([...sorted]..sort()));
+  });
+
+  testWidgets('МТС Банк показывает действие и отметку в одной строке', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = _TestDirectory()
+      ..value = BankRegistry(['ПАО "МТС-Банк"'], '31.12.2026');
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: BankDirectorySection(controller: controller)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Всего:').first);
+    await tester.pumpAndSettle();
+    final apply = tester.getCenter(find.text('Оформить'));
+    final badge = tester.getCenter(find.text('Реже блокируют'));
+    expect(apply.dy, closeTo(badge.dy, 2));
+    expect(apply.dx, lessThan(badge.dx));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('inline ratings stay readable on narrow screens without stars', (
@@ -270,7 +312,9 @@ void main() {
     final caption = find.text('Только с рейтингом');
     double width() =>
         tester.getTopRight(caption).dx - tester.getTopLeft(caption).dx;
-    final texture = find.ancestor(of: caption, matching: find.byType(TiltLabel)).first;
+    final texture = find
+        .ancestor(of: caption, matching: find.byType(TiltLabel))
+        .first;
     Object? ink() => TiltLabel.debugInk(tester.renderObject(texture));
     final originalColor = tester.widget<Text>(caption).style!.color;
     final initialInk = ink();
@@ -301,7 +345,11 @@ void main() {
     expect(plane.entry(2, 1).abs(), greaterThan(.001));
     for (var i = 0; i < 24; i++) {
       expect(tester.widget<Text>(caption).style!.color, originalColor);
-      expect(ink(), same(initialInk), reason: 'glyph texture changed on frame $i');
+      expect(
+        ink(),
+        same(initialInk),
+        reason: 'glyph texture changed on frame $i',
+      );
       await tester.pump(const Duration(milliseconds: 20));
     }
     await tester.pumpAndSettle();
@@ -310,7 +358,8 @@ void main() {
         .where(
           (name) =>
               BankRegistry.bundled.creditRatingFor(name) != null ||
-              p2pPersonFriendly(name) || virtualCardApplications.containsKey(name),
+              p2pPersonFriendly(name) ||
+              virtualCardApplications.containsKey(name),
         )
         .length;
     expect(find.text('Найдено: $ratedOrLoyal'), findsOneWidget);

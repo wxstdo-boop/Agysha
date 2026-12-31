@@ -409,7 +409,10 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
             decoration: InputDecoration(
               labelText: Translations.t('soundName', context),
               border: editorBorder,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 21),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 21,
+              ),
             ),
           ),
         ),
@@ -616,7 +619,10 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
             ),
             prefixIcon: const EditorIcon(EditorMark.alarm),
             border: editorBorder,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 26),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 26,
+            ),
             counter: ValueListenableBuilder<TextEditingValue>(
               valueListenable: _labelCtrl,
               builder: (_, value, _) => SmoothCharCounter(
@@ -656,7 +662,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
               enableSuggestions: false,
               autocorrect: false,
               minLines: 1,
-              maxLines: 2,
+              maxLines: 4,
             ),
           ),
         ),
@@ -682,10 +688,10 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                 _editing
                     ? Translations.editAlarmOf(context)
                     : Translations.newAlarmOf(context),
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-                color: theme.colorScheme.onSurface.withValues(alpha: .74),
-              ),
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: theme.colorScheme.onSurface.withValues(alpha: .74),
+                ),
               ),
             ),
           ),
@@ -715,7 +721,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
         resizeToAvoidBottomInset: false,
         body: SmoothKeyboardBody(
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
             children: [
               _pressableAlarmTile(
                 key: const ValueKey('alarm_time_press'),
@@ -743,10 +749,10 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                             ),
                         child: Text(
                           _time.format(context),
-                          key: ValueKey(
-                            'alarmedit_${_time.format(context)}',
+                          key: ValueKey('alarmedit_${_time.format(context)}'),
+                          style: theme.textTheme.headlineMedium?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
-                          style: theme.textTheme.headlineMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
                         ),
                       ),
                     ),
@@ -1123,12 +1129,15 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                               color: selFg,
                                             ),
                                             child: AnimatedSwitcher(
-                                                duration: _soundMotion(context),
-                                                switchInCurve:
-                                                    Curves.easeInOutSine,
-                                                switchOutCurve:
-                                                    Curves.easeInOutSine,
-                                                child: TiltLabel(stable: true, key: ValueKey(displayName), child: Text(
+                                              duration: _soundMotion(context),
+                                              switchInCurve:
+                                                  Curves.easeInOutSine,
+                                              switchOutCurve:
+                                                  Curves.easeInOutSine,
+                                              child: TiltLabel(
+                                                stable: true,
+                                                key: ValueKey(displayName),
+                                                child: Text(
                                                   displayName,
                                                   maxLines: 1,
                                                   overflow:

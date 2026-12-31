@@ -356,7 +356,9 @@ class _DeveloperModePasswordDialogState
                                 smoothCursor: true,
                                 style: theme.textTheme.bodyLarge,
                                 duration: const Duration(milliseconds: 190),
-                                eraseDuration: const Duration(milliseconds: 240),
+                                eraseDuration: const Duration(
+                                  milliseconds: 240,
+                                ),
                                 ghosts: true,
                                 cursorColor: accent,
                                 builder: (typingStyle) => TextField(
@@ -381,7 +383,9 @@ class _DeveloperModePasswordDialogState
                                   enableSuggestions: false,
                                   autocorrect: false,
                                   // The animated overlay owns the only caret.
-                                  showCursor: !SmoothTyping.animatedCaret(context),
+                                  showCursor: !SmoothTyping.animatedCaret(
+                                    context,
+                                  ),
                                   cursorOpacityAnimates: false,
                                   magnifierConfiguration:
                                       TextMagnifierConfiguration.disabled,
@@ -632,96 +636,93 @@ class _DeveloperCornerScreenState extends State<DeveloperCornerScreen> {
         ),
         body: SafeArea(
           top: false,
-          child: StretchingOverscrollIndicator(
-            axisDirection: AxisDirection.down,
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 700),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (widget.featured case final featured?) ...[
-                        devWavyTile(
-                          context,
-                          accent: widget.accent,
-                          child: featured,
-                        ),
-                      ],
-                      if (widget.diagnostics case final diagnostics?)
-                        devWavyTile(
-                          context,
-                          accent: widget.accent,
-                          child: diagnostics,
-                        ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          ExcludeSemantics(
-                            child: CustomPaint(
-                              size: const Size.square(27),
-                              painter: _ExperimentOrbit(widget.accent),
-                            ),
-                          ),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: TiltLabel(
-                              stable: true,
-                              child: Text(
-                                widget.controlsLabel,
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  color: widget.accent,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.1,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      for (final item in widget.children)
-                        devWavyTile(context, accent: widget.accent, child: item),
-                      const SizedBox(height: 22),
-                      Align(
-                        alignment: Alignment.center,
-                        child: PressScale(
-                          pressedScale: 0.96,
-                          enableTilt: true,
-                          duration: const Duration(milliseconds: 140),
-                          releaseDuration: const Duration(milliseconds: 220),
-                          child: TextButton.icon(
-                            onPressed: widget.onDisable,
-                            icon: const Icon(
-                              Icons.lock_outline_rounded,
-                              size: 18,
-                            ),
-                            label: TiltLabel(
-                              stable: true,
-                              doubleSample: true,
-                              child: Text(
-                                widget.disableLabel,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                            style: TextButton.styleFrom(
-                              foregroundColor: colors.error.withValues(
-                                alpha: .78,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 18,
-                                vertical: 12,
-                              ),
-                            ),
-                          ),
-                        ),
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 700),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.featured case final featured?) ...[
+                      devWavyTile(
+                        context,
+                        accent: widget.accent,
+                        child: featured,
                       ),
                     ],
-                  ),
+                    if (widget.diagnostics case final diagnostics?)
+                      devWavyTile(
+                        context,
+                        accent: widget.accent,
+                        child: diagnostics,
+                      ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        ExcludeSemantics(
+                          child: CustomPaint(
+                            size: const Size.square(27),
+                            painter: _ExperimentOrbit(widget.accent),
+                          ),
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: TiltLabel(
+                            stable: true,
+                            child: Text(
+                              widget.controlsLabel,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: widget.accent,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.1,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    for (final item in widget.children)
+                      devWavyTile(context, accent: widget.accent, child: item),
+                    const SizedBox(height: 22),
+                    Align(
+                      alignment: Alignment.center,
+                      child: PressScale(
+                        pressedScale: 0.96,
+                        enableTilt: true,
+                        duration: const Duration(milliseconds: 140),
+                        releaseDuration: const Duration(milliseconds: 220),
+                        child: TextButton.icon(
+                          onPressed: widget.onDisable,
+                          icon: const Icon(
+                            Icons.lock_outline_rounded,
+                            size: 18,
+                          ),
+                          label: TiltLabel(
+                            stable: true,
+                            doubleSample: true,
+                            child: Text(
+                              widget.disableLabel,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          style: TextButton.styleFrom(
+                            foregroundColor: colors.error.withValues(
+                              alpha: .78,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

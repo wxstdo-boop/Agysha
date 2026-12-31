@@ -33,6 +33,7 @@ class AddHabitScreen extends StatefulWidget {
 
 class _AddHabitScreenState extends State<AddHabitScreen> {
   late TextEditingController _nameCtrl;
+  final _notesFocus = FocusNode();
   late TextEditingController _notesCtrl;
   late TextEditingController _statusCtrl;
   late int _iconCodePoint;
@@ -144,6 +145,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
   @override
   void dispose() {
     _nameCtrl.dispose();
+    _notesFocus.dispose();
     _notesCtrl.dispose();
     _statusCtrl.dispose();
     super.dispose();
@@ -164,7 +166,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
   /// клавиатура остаётся висеть над невидимым полем.
   void _setType(String type) {
     if (type == _habitType) return;
-    if (type == 'bad') FocusManager.instance.primaryFocus?.unfocus();
+    if (type == 'bad' && _notesFocus.hasFocus) _notesFocus.unfocus();
     setState(() => _habitType = type);
   }
 
@@ -336,7 +338,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
           resizeToAvoidBottomInset: false,
           body: SmoothKeyboardBody(
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
               children: [
                 Center(
                   child: PressScale(
@@ -415,17 +417,9 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                       width: 64,
                       height: 48,
                       child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 280),
-                        switchInCurve: Curves.easeOut,
-                        switchOutCurve: Curves.easeIn,
-                        transitionBuilder: (child, animation) => FadeTransition(
-                          opacity: animation,
-                          child: SizeTransition(
-                            sizeFactor: animation,
-                            alignment: Alignment.centerLeft,
-                            child: child,
-                          ),
-                        ),
+                        duration: const Duration(milliseconds: 460),
+                        switchInCurve: Curves.easeInOutSine,
+                        switchOutCurve: Curves.easeInOutSine,
                         child: _habitType == 'good'
                             ? Padding(
                                 key: const ValueKey('good_status_btn'),
@@ -575,34 +569,29 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                 //
                 // Теперь заметка существует в единственном экземпляре, а
                 // раскрытие/сжатие едет по одной кривой (ClipRect +
-                // Align.heightFactor + Opacity + лёгкий подъём). Никаких
+                // Align.heightFactor + Opacity). Никаких
                 // дублей — анимация гладкая даже на слабом устройстве.
                 TweenAnimationBuilder<double>(
                   tween: Tween<double>(
                     begin: _habitType == 'good' ? 1.0 : 0.0,
                     end: _habitType == 'good' ? 1.0 : 0.0,
                   ),
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeOutCubic,
+                  duration: const Duration(milliseconds: 620),
+                  curve: Curves.easeInOutSine,
                   builder: (context, t, child) => ClipRect(
                     key: const ValueKey('notes_reveal'),
                     child: Align(
                       alignment: Alignment.topCenter,
                       heightFactor: t,
                       child: Opacity(
-                        opacity: t,
-                        // Тяжёлый блок (Card + TextField на 5 строк +
-                        // SmoothTyping) кэшируется растром: пока едет высота,
-                        // он не перерисовывается каждый кадр — пропадает
-                        // «лаг» при появлении/скрытии заметки.
-                        child: RepaintBoundary(
-                          child: IgnorePointer(
-                            ignoring: t == 0,
-                            child: Transform.translate(
-                              offset: Offset(0, (1.0 - t) * -10),
-                              child: child,
-                            ),
-                          ),
+                        opacity: const Interval(
+                          .26,
+                          1,
+                          curve: Curves.easeInOutSine,
+                        ).transform(t),
+                        child: IgnorePointer(
+                          ignoring: _habitType != 'good',
+                          child: RepaintBoundary(child: child),
                         ),
                       ),
                     ),
@@ -633,6 +622,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                 magnifierConfiguration:
                                     TextMagnifierConfiguration.disabled,
                                 controller: _notesCtrl,
+                                focusNode: _notesFocus,
                                 contextMenuBuilder: minimalContextMenuBuilder,
                                 maxLength: Habit.maxNotesLength,
                                 inputFormatters: [WideDashFormatter()],
@@ -653,7 +643,9 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
-                                  prefixIcon: const EditorIcon(EditorMark.notes),
+                                  prefixIcon: const EditorIcon(
+                                    EditorMark.notes,
+                                  ),
                                   border: editorBorder,
                                   contentPadding: const EdgeInsets.symmetric(
                                     horizontal: 16,
@@ -678,15 +670,28 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (_habitType == 'good' && (widget.existing?.record ?? 0) > 0)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: TiltLabel(
-                              stable: true,
-                              child: Text(
-                                '${Translations.t('habitRecord', context)} · ${widget.existing!.record}',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  color: theme.colorScheme.onSurface.withValues(alpha: .74),
+                        if ((widget.existing?.record ?? 0) > 0)
+                          TweenAnimationBuilder<double>(
+                            tween: Tween(end: _habitType == 'good' ? 1.0 : 0.0),
+                            duration: const Duration(milliseconds: 620),
+                            curve: Curves.easeInOutSine,
+                            builder: (_, t, child) => ClipRect(
+                              child: Align(
+                                alignment: Alignment.topLeft,
+                                heightFactor: t,
+                                child: Opacity(opacity: t, child: child),
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: TiltLabel(
+                                stable: true,
+                                child: Text(
+                                  '${Translations.t('habitRecord', context)} · ${widget.existing!.record}',
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    color: theme.colorScheme.onSurface
+                                        .withValues(alpha: .74),
+                                  ),
                                 ),
                               ),
                             ),
@@ -1050,9 +1055,11 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                                   .withValues(alpha: 0.5),
                                             ),
                                         border: editorBorder,
-                                        contentPadding: const EdgeInsets.symmetric(
-                                          horizontal: 16, vertical: 17,
-                                        ),
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                              horizontal: 16,
+                                              vertical: 17,
+                                            ),
                                         counterStyle: theme.textTheme.bodySmall
                                             ?.copyWith(
                                               color: theme
@@ -1201,10 +1208,8 @@ class _TypeCapsule extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(
-          // 260 мс вместо 450: смена типа должна читаться как мгновенный
-          // отклик, а не как «торможение». easeOutCubic без раскачки.
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeOutCubic,
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeInOutSine,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
@@ -1238,13 +1243,13 @@ class _TypeCapsule extends StatelessWidget {
                 : null,
           ),
           child: AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
+            duration: const Duration(milliseconds: 420),
+            curve: Curves.easeInOutSine,
             style: Theme.of(context).textTheme.bodyMedium!.copyWith(
               color: selected
                   ? (isDark ? color : onSelectedColor)
                   : cs.onSurfaceVariant,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+              fontWeight: FontWeight.w700,
             ),
             child: TiltLabel(child: Text(label)),
           ),

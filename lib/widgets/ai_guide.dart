@@ -19,7 +19,6 @@ import 'tilt_surface.dart';
 import 'press_splat.dart' show GlassFabTile;
 import 'glass_sheen.dart';
 import 'section_pill.dart';
-import 'stagger_in.dart';
 import '../l10n/locale_provider.dart';
 import '../l10n/translations.dart';
 import '../services/ada_call_channel.dart';
@@ -1170,6 +1169,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   @override
   void initState() {
     super.initState();
+    unawaited(AiGuideService.loadAdaStreak());
     unawaited(_checkTone());
     final lastModel = AiGuideService.lastUsedModel;
     if (lastModel.isNotEmpty) {
@@ -1277,7 +1277,6 @@ class _AiChatBodyState extends State<_AiChatBody>
       _loadPins();
       _ensureReports();
       unawaited(AiGuideService.maybeDeliverAdaNudge('system'));
-      unawaited(AiGuideService.loadAdaStreak());
       SettingsService.loadLanguageCode()
           .then((language) {
             if (!mounted) return;
@@ -2596,7 +2595,12 @@ class _AiChatBodyState extends State<_AiChatBody>
       final wasEmpty = _callQueuedSpeech.isEmpty;
       _callQueuedSpeech.addAll(adaSpeechChunks(chunk));
       if (wasEmpty && _callAwaitingTts && _callQueuedSpeech.isNotEmpty) {
-        unawaited(AdaVoiceService.instance.prefetch(_callQueuedSpeech.first, _callSpeechRate));
+        unawaited(
+          AdaVoiceService.instance.prefetch(
+            _callQueuedSpeech.first,
+            _callSpeechRate,
+          ),
+        );
       }
       _playNextCallChunk();
       return true;
@@ -3202,7 +3206,9 @@ class _AiChatBodyState extends State<_AiChatBody>
           ),
         );
       } else {
-        _restartListeningSoon(delay: Duration(milliseconds: 300 * _callErrorStreak));
+        _restartListeningSoon(
+          delay: Duration(milliseconds: 300 * _callErrorStreak),
+        );
       }
       return;
     }
@@ -3333,8 +3339,11 @@ class _AiChatBodyState extends State<_AiChatBody>
   // A transient synthesis failure before the first sound gets one
   // retry. Never automatically repeat a phrase the caller already heard.
   void _recoverPlaybackStart() {
-    if (!_callActive || !_callAwaitingTts || _callInterrupting ||
-        _callSuspended || _chunkRetryWaiting) {
+    if (!_callActive ||
+        !_callAwaitingTts ||
+        _callInterrupting ||
+        _callSuspended ||
+        _chunkRetryWaiting) {
       return;
     }
     final text = _playingChunk;
@@ -3349,8 +3358,11 @@ class _AiChatBodyState extends State<_AiChatBody>
     _callTtsGuard?.cancel();
     _callTtsGuard = Timer(const Duration(milliseconds: 420), () {
       _chunkRetryWaiting = false;
-      if (!_callActive || !_callAwaitingTts || _callSuspended ||
-          _callInterrupting || _callSession != session ||
+      if (!_callActive ||
+          !_callAwaitingTts ||
+          _callSuspended ||
+          _callInterrupting ||
+          _callSession != session ||
           serial != _callSpeechSerial) {
         return;
       }
@@ -4251,13 +4263,20 @@ class _AiChatBodyState extends State<_AiChatBody>
                             ),
                             // Подсказка пустого чата: плавно появляется, когда
                             // сообщений нет, и гаснет при первом сообщении.
-                            AnimatedOpacity(
-                              opacity:
-                                  _historyLoaded && _messages.isEmpty && !_busy
-                                  ? 1.0
-                                  : 0.0,
-                              duration: const Duration(milliseconds: 320),
-                              curve: Curves.easeOutCubic,
+                            TweenAnimationBuilder<double>(
+                              tween: Tween(
+                                begin: 0.0,
+                                end:
+                                    _historyLoaded &&
+                                        _messages.isEmpty &&
+                                        !_busy
+                                    ? 1.0
+                                    : 0.0,
+                              ),
+                              duration: const Duration(milliseconds: 560),
+                              curve: Curves.easeInOutSine,
+                              builder: (_, opacity, child) =>
+                                  Opacity(opacity: opacity, child: child),
                               child: IgnorePointer(
                                 ignoring:
                                     !(_historyLoaded &&

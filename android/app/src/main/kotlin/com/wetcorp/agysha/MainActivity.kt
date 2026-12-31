@@ -289,6 +289,8 @@ class MainActivity : AudioServiceActivity() {
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+            window.decorView.isForceDarkAllowed = false
         }
         applyAlarmWindowFlags()
         // Ярлык/плитка Ады: чат обязан висеть над PIN-экраном телефона.
@@ -550,7 +552,8 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onFlutterTextureViewCreated(view: io.flutter.embedding.android.FlutterTextureView) {
         super.onFlutterTextureViewCreated(view)
-        view.isOpaque = false
+        // The Flutter root paints the full surface, including behind the bars.
+        view.isOpaque = true
     }
 
     override fun onFlutterSurfaceViewCreated(view: io.flutter.embedding.android.FlutterSurfaceView) {

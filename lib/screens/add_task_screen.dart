@@ -614,7 +614,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
         resizeToAvoidBottomInset: false,
         body: SmoothKeyboardBody(
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
             children: [
               Center(
                 // Та же отдача, что у выбора иконки в привычке: кружок

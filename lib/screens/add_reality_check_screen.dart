@@ -127,7 +127,7 @@ class _AddRealityCheckScreenState extends State<AddRealityCheckScreen> {
         // приколота к окну, а содержимое уезжает вверх вместе с клавиатурой.
         body: SmoothKeyboardBody(
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
             children: [
               Center(
                 child: PressScale(
