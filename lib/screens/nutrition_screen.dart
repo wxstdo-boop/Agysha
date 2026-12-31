@@ -1167,8 +1167,8 @@ class _NutritionScreenState extends State<NutritionScreen>
   /// «докрученным», чтобы не плодить тикеров на каждый день графика.
   Widget _trendsCard(ThemeData theme) {
     return PressScale(
-      pressedScale: .983,
-      maxTiltAngle: .045,
+      pressedScale: .945,
+      maxTiltAngle: .105,
       softTilt: true,
       curve: Curves.easeInOutSine,
       releaseCurve: Curves.easeInOutSine,

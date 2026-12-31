@@ -1028,6 +1028,23 @@ void main() {
       );
     });
 
+    test('быстрые команды Ады сохраняют будильник и задачу', () async {
+      await JsonFile.write('alarms', '[]');
+      await JsonFile.write('tasks', '[]');
+      await TaskService().load();
+      for (final command in ['Поставь будильник на 07:25', 'Создай задачу купить чай']) {
+        final reply = await AiGuideService.send(
+          userText: command,
+          history: const [],
+          languageCode: 'ru',
+        );
+        expect(reply, contains('Готово'));
+      }
+      final alarm = AlarmService().alarms.single;
+      expect((alarm.time.hour, alarm.time.minute), (7, 25));
+      expect(TaskService().tasks.single.title, 'купить чай');
+    });
+
     test('парсер: инфинитивы и естественные фразы создают задачи', () async {
       await JsonFile.write('tasks', jsonEncode(<Object>[]));
       await TaskService().load();

@@ -229,12 +229,12 @@ void main() {
       );
       expect(
         src,
-        contains('AnimatedIcons.play_pause'),
+        matches(RegExp(r'painter:\s*_TransportMark\(\s*_play,')),
         reason: 'значок должен морфиться, а не подменяться',
       );
       expect(
         src,
-        contains('_play.animateTo(target, curve: Curves.easeOutCubic)'),
+        contains('_play.animateTo(target, curve: Curves.easeInOutSine)'),
         reason: 'смена значка — плавная кривая',
       );
     },

@@ -87,6 +87,13 @@ void main() {
 
     await tester.tap(find.text('Сегодня').first);
     await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: label,
+        matching: find.textContaining('.${DateTime.now().year}'),
+      ),
+      findsOneWidget,
+    );
     final todayRight = tester.getRect(label).right;
 
     await tester.tap(find.text('Завтра').first);

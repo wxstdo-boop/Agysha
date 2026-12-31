@@ -23,6 +23,7 @@ class SlidingPicker<T> extends StatefulWidget {
   final List<T> items;
   final T selected;
   final ValueChanged<T> onChanged;
+  final bool matchDrag;
   final Widget Function(BuildContext context, T item, bool selected)
   itemBuilder;
   final double viewportFraction;
@@ -40,6 +41,7 @@ class SlidingPicker<T> extends StatefulWidget {
     this.viewportFraction = 0.6,
     this.height = 68,
     this.pressFeedback = true,
+    this.matchDrag = false,
   });
 
   @override
@@ -58,7 +60,8 @@ class _SlidingPickerState<T> extends State<SlidingPicker<T>>
   late final PageSpring _spring = PageSpring(
     vsync: this,
     controller: _ctrl,
-    stiffness: 238,
+    stiffness: widget.matchDrag ? 177 : 238,
+    onSettled: widget.matchDrag ? _applySettledPage : null,
     dampingRatio: 1.0,
   );
   // Палец сейчас ведёт карусель (dragDetails != null): в этом случае
@@ -118,6 +121,10 @@ class _SlidingPickerState<T> extends State<SlidingPicker<T>>
   void _selectPage(int i) {
     _applyTimer?.cancel();
     _applyTimer = null;
+    if (widget.matchDrag && _ctrl.hasClients) {
+      _animateTo(i);
+      return;
+    }
     final item = widget.items[i];
     if (item == widget.selected) {
       // Уже выбран — просто доводим карусель на место (мягко, а не рывком).
@@ -148,7 +155,9 @@ class _SlidingPickerState<T> extends State<SlidingPicker<T>>
     // а каждый ScrollUpdate отменит это применение. На конце баллистики
     // выбираем конечную страницу сразу.
     _applyTimer = Timer(
-      ballisticEnd ? Duration.zero : const Duration(milliseconds: 150),
+      ballisticEnd || widget.matchDrag
+          ? Duration.zero
+          : const Duration(milliseconds: 150),
       _applySettledPage,
     );
   }
@@ -247,6 +256,8 @@ class _SlidingPickerState<T> extends State<SlidingPicker<T>>
           return false;
         },
         child: PageView.builder(
+          physics: widget.matchDrag ? const _CategoryPhysics() : null,
+          pageSnapping: !widget.matchDrag,
           controller: _ctrl,
           itemCount: widget.items.length,
           // Карусель подхватывает палец СРАЗУ при касании (а не после
@@ -404,4 +415,16 @@ class _PickerCellState<T> extends State<_PickerCell<T>> {
       ),
     );
   }
+}
+
+class _CategoryPhysics extends PageScrollPhysics {
+  const _CategoryPhysics({super.parent});
+  @override
+  _CategoryPhysics applyTo(ScrollPhysics? ancestor) =>
+      _CategoryPhysics(parent: buildParent(ancestor));
+  @override
+  SpringDescription get spring =>
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 177, ratio: 1);
+  @override
+  double get maxFlingVelocity => 1250;
 }

@@ -36,8 +36,10 @@ void main() {
     final input = tester.widget<TextField>(find.byType(TextField).last);
     final typing = tester.widget<SmoothTyping>(find.byType(SmoothTyping).last);
     expect(typing.controller, same(input.controller));
-    expect(typing.initialOpacity, 0.86);
-    expect(typing.duration, const Duration(milliseconds: 115));
+    expect(typing.smoothCursor, isTrue);
+    expect(input.showCursor, isFalse);
+    expect(typing.initialOpacity, 0);
+    expect(typing.duration, const Duration(milliseconds: 220));
 
     Finder key(String glyph) => find
         .ancestor(

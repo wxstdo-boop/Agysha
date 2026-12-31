@@ -490,7 +490,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the avatar physically hides a rear NFT; a front pass yields name taps', (
+  testWidgets('the avatar physically hides a rear NFT; a visible front gift receives taps over the name', (
     tester,
   ) async {
     MotionPrefs.enabled.value = true;
@@ -538,8 +538,8 @@ void main() {
     final frontCenter = tester.getCenter(find.byKey(_token));
     expect(tester.getRect(find.byKey(_name)).contains(frontCenter), isTrue);
     await tester.tapAt(frontCenter);
-    expect(nameTaps, 1);
-    expect(giftTaps, 0);
+    expect(nameTaps, 0);
+    expect(giftTaps, 1);
   });
 
   testWidgets('reduced motion and pointer hold keep the gift still and tappable', (

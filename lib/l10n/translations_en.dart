@@ -1210,7 +1210,7 @@ const Map<String, String> _en = {
   'trackSaveFailed': 'Could not save the track',
   // Строки, которые раньше были зашиты в виджетах: подсказки Ады,  // уведомления и каналы, предупреждения о разрешениях.
 
-  'adaCryTitle': 'Ada Cry 0.4',
+  'adaCryTitle': 'Ada Cry 0.72',
   'adaReplying': 'Ada is replying…',
   'aiErrorAllDown':
       'All free channels are unavailable right now. Check your connection — or paste your own Poolside key in settings and tap "refresh".',

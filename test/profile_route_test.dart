@@ -154,8 +154,11 @@ void main() {
     expect(tester.getSize(space).height, fullHeight);
     await tester.pump(const Duration(milliseconds: 560));
     expect(tester.widget<Opacity>(fade).opacity, 0);
-    expect(tester.getSize(space).height, inExclusiveRange(0, fullHeight));
+    final middle = tester.getSize(space).height;
+    expect(middle, inExclusiveRange(0, fullHeight));
     await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.getSize(space).height, inExclusiveRange(0, middle));
+    await tester.pump(const Duration(milliseconds: 200));
     expect(hint, findsNothing);
     expect(footer, findsOneWidget);
     expect(server, findsNothing);

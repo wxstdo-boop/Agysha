@@ -850,9 +850,33 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
     value: widget.open ? 1 : 0,
   );
 
+  // The key grid is expensive to mount. Don't lay it out behind the
+  // opening chat/friend sheet. A direct tap always takes priority.
+  Animation<double>? _entrance;
+  bool _ready = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_ready) return;
+    final animation = ModalRoute.of(context)?.animation;
+    if (identical(_entrance, animation) && animation != null) return;
+    _entrance?.removeStatusListener(_onEntrance);
+    _entrance = animation;
+    _ready = widget.open || animation?.status != AnimationStatus.forward;
+    if (!_ready) animation?.addStatusListener(_onEntrance);
+  }
+
+  void _onEntrance(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    _entrance?.removeStatusListener(_onEntrance);
+    if (mounted && !_ready) setState(() => _ready = true);
+  }
+
   @override
   void didUpdateWidget(covariant InlineKeyboardShelf old) {
     super.didUpdateWidget(old);
+    if (widget.open) _ready = true;
     if (old.open == widget.open) return;
     if (MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context)) {
@@ -866,6 +890,7 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
 
   @override
   void dispose() {
+    _entrance?.removeStatusListener(_onEntrance);
     _ctrl.dispose();
     super.dispose();
   }
@@ -876,22 +901,24 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
     // кадре анимации: иначе AnimatedBuilder пересобирал бы всю клавиатуру
     // 60 раз в секунду, пока панель выезжает или уезжает. Меняются только
     // обёртки высоты и прозрачности.
-    final panel = Padding(
-      padding: const EdgeInsets.fromLTRB(4, 2, 4, 12),
-      child: IgnorePointer(
-        ignoring: !widget.open,
-        child: InlineKeyboard(
-          keyHeight: widget.keyHeight,
-          wideLetters: widget.wideLetters,
-          shelfOpen: widget.open,
-          sentenceInput: widget.sentenceInput,
-          onChar: widget.onChar,
-          onBackspace: widget.onBackspace,
-          onSpace: widget.onSpace,
-          onCollapse: widget.onCollapse,
-        ),
-      ),
-    );
+    final panel = !_ready
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(4, 2, 4, 12),
+            child: IgnorePointer(
+              ignoring: !widget.open,
+              child: InlineKeyboard(
+                keyHeight: widget.keyHeight,
+                wideLetters: widget.wideLetters,
+                shelfOpen: widget.open,
+                sentenceInput: widget.sentenceInput,
+                onChar: widget.onChar,
+                onBackspace: widget.onBackspace,
+                onSpace: widget.onSpace,
+                onCollapse: widget.onCollapse,
+              ),
+            ),
+          );
     final handle = IgnorePointer(
       ignoring: widget.open,
       child: InlineKeyboardHandle(onExpand: widget.onExpand),

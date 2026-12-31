@@ -290,7 +290,6 @@ class MainActivity : AudioServiceActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isStatusBarContrastEnforced = false
             window.isNavigationBarContrastEnforced = false
-            window.decorView.isForceDarkAllowed = false
         }
         applyAlarmWindowFlags()
         // Ярлык/плитка Ады: чат обязан висеть над PIN-экраном телефона.
@@ -455,9 +454,10 @@ class MainActivity : AudioServiceActivity() {
             }
             val target = pickSixty(modes)
             cappedModeId = target.modeId
-            if (attrs.preferredDisplayModeId == target.modeId &&
+            if (attrs.preferredDisplayModeId == 0 &&
                 attrs.preferredRefreshRate == target.refreshRate) return true
-            attrs.preferredDisplayModeId = target.modeId
+            // Do not force a physical panel mode transition on every Recents gesture.
+            attrs.preferredDisplayModeId = 0
             // Подсказка прошивкам, которые на modeId не смотрят (Realme UI
             // держит свою «умную» частоту и слушает только этот хинт).
             attrs.preferredRefreshRate = target.refreshRate
@@ -544,7 +544,8 @@ class MainActivity : AudioServiceActivity() {
     // while Android scales the activity into Recents. Keep the image and
     // the activity in one composition on these devices.
     override fun getRenderMode(): io.flutter.embedding.android.RenderMode {
-        if (Build.BRAND.equals("realme", true) || Build.MANUFACTURER.equals("realme", true)) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            (Build.BRAND.equals("realme", true) || Build.MANUFACTURER.equals("realme", true))) {
             return io.flutter.embedding.android.RenderMode.texture
         }
         return super.getRenderMode()
@@ -552,8 +553,8 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onFlutterTextureViewCreated(view: io.flutter.embedding.android.FlutterTextureView) {
         super.onFlutterTextureViewCreated(view)
-        // The Flutter root paints the full surface, including behind the bars.
-        view.isOpaque = true
+        // On older devices expose the themed window until the texture has a frame.
+        view.isOpaque = false
     }
 
     override fun onFlutterSurfaceViewCreated(view: io.flutter.embedding.android.FlutterSurfaceView) {

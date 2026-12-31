@@ -714,6 +714,7 @@ class _TasksScreenState extends State<TasksScreen>
                       ? const SizedBox.shrink()
                       : SlidingPicker<String>(
                           key: const ValueKey('cat_carousel'),
+                          matchDrag: true,
                           items: chips,
                           selected: _selectedCategory,
                           height: 50,
@@ -1405,7 +1406,9 @@ class _TasksScreenState extends State<TasksScreen>
                                       switchOutCurve: Curves.easeInOutSine,
                                       transitionBuilder: (child, animation) =>
                                           ScaleTransition(
-                                            scale: animation.drive(Tween(begin: .975, end: 1.0)),
+                                            scale: animation.drive(
+                                              Tween(begin: .975, end: 1.0),
+                                            ),
                                             child: FadeTransition(
                                               opacity: animation,
                                               child: child,
@@ -1554,9 +1557,7 @@ class _TasksScreenState extends State<TasksScreen>
                                           key: ValueKey('no_due'),
                                         )
                                       : KeyedSubtree(
-                                          key: ValueKey(
-                                            task.dueAt!.toIso8601String(),
-                                          ),
+                                          key: const ValueKey('due_present'),
                                           child: _duePill(task, theme, context),
                                         ),
                                 ),
@@ -1652,12 +1653,9 @@ class _TasksScreenState extends State<TasksScreen>
         : isToday
         ? const Color(0xFFE08A00)
         : cs.onSurfaceVariant;
-    final label = overdue
-        ? Translations.t('overdue', context, 'Просрочено')
-        : isToday
-        ? Translations.t('dueToday', context, 'Сегодня')
-        : '${due.day.toString().padLeft(2, '0')}.'
-              '${due.month.toString().padLeft(2, '0')}';
+    final label =
+        '${due.day.toString().padLeft(2, '0')}.'
+        '${due.month.toString().padLeft(2, '0')}.${due.year}';
     final est = task.estimateMinutes;
     final estLabel = est == null
         ? null
@@ -1687,16 +1685,9 @@ class _TasksScreenState extends State<TasksScreen>
         // Текст и значок меняются перекрёстно: «Просрочено» ↔ «Сегодня» ↔
         // дата. Ключ собран из всего видимого, поэтому смена оценки
         // («45 мин» → «1 ч») тоже идёт фейдом, а не подменой кадра.
-        duration: const Duration(milliseconds: 240),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, anim) => FadeTransition(
-          opacity: anim,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.94, end: 1).animate(anim),
-            child: child,
-          ),
-        ),
+        duration: const Duration(milliseconds: 420),
+        switchInCurve: Curves.easeInOutSine,
+        switchOutCurve: Curves.easeInOutSine,
         child: Row(
           key: ValueKey('due_${overdue}_${label}_${estLabel ?? ''}'),
           mainAxisSize: MainAxisSize.min,
@@ -1719,7 +1710,6 @@ class _TasksScreenState extends State<TasksScreen>
       ),
     );
   }
-
 }
 
 /// Retain the exact live card size and paint an opaque face only in the

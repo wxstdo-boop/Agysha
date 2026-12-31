@@ -43,7 +43,7 @@ class _WalletScreenState extends State<WalletScreen>
   Timer? _hintTimer;
   late final _hintExit = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1200),
+    duration: const Duration(milliseconds: 1440),
   );
 
   // Both hints share a timeline, including when a lazy list mounts one late.
@@ -56,16 +56,16 @@ class _WalletScreenState extends State<WalletScreen>
       if (t == 1) return const SizedBox.shrink();
       final opacity = 1 - Curves.easeInOutSine.transform((t / .46).clamp(0, 1));
       final height = 1 - Curves.easeInOutSine.transform(
-        ((t - .46) / .54).clamp(0, 1),
+        ((t - .22) / .78).clamp(0, 1),
       );
-      return Align(
+      return ClipRect(child: Align(
         alignment: Alignment.topCenter,
         heightFactor: height,
         child: ExcludeSemantics(
           excluding: opacity == 0,
           child: Opacity(opacity: opacity, child: child),
         ),
-      );
+      ));
     },
   );
   final _banks = BankDirectoryController();
