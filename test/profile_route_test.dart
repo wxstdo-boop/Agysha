@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:agysha/utils/page_transitions.dart' show routeSurface;
 import 'package:agysha/widgets/wallet_card.dart';
 
 import 'package:agysha/services/prefs.dart';
@@ -63,12 +64,15 @@ void main() {
     double mask() => tester.widget<Opacity>(find.ancestor(
       of: find.text('******').first, matching: find.byType(Opacity),
     ).first).opacity;
+    expect(routeSurface.value, tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor);
+    expect(routeSurface.value, isNotNull);
     expect(mask(), 0);
     shake();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 750));
     expect(mask(), 1);
     await tester.pumpWidget(const SizedBox.shrink());
+    expect(routeSurface.value, isNull);
     await tester.pumpWidget(const MaterialApp(home: WalletScreen()));
     expect(mask(), 1, reason: 'нет раскрытия суммы на первом кадре');
     shake();
@@ -138,13 +142,16 @@ void main() {
     expect(hint, findsOneWidget);
     expect(tester.getTopLeft(hint).dy, lessThan(tester.getTopLeft(footer).dy));
     expect(find.textContaining('Это не обещание'), findsNothing);
-    await tester.pump(const Duration(seconds: 10));
-    await tester.pump(const Duration(milliseconds: 850));
-    expect(hint, findsNothing);
-    expect(footer, findsOneWidget);
     final server = find.text('Серверная часть приложения');
     await tester.scrollUntilVisible(server, 120, scrollable: walletScroll);
     expect(tester.getTopLeft(server).dy, greaterThan(tester.getBottomLeft(footer).dy));
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(server, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 850));
+    expect(hint, findsNothing);
+    expect(footer, findsOneWidget);
+    expect(server, findsNothing);
     expect(find.textContaining('(<15 000'), findsNothing);
     expect(find.byType(ChoiceChip), findsNothing);
 

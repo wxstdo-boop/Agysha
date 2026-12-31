@@ -477,3 +477,49 @@ class _BackPreviewState extends State<BackPreview>
     super.dispose();
   }
 }
+
+// The Android window behind Flutter must match the visible custom scaffold.
+/// Publish after layout to avoid rebuilding an ancestor during route build.
+final routeSurface = ValueNotifier<Color?>(null);
+
+class RouteSurface extends StatefulWidget {
+  const RouteSurface({super.key, required this.color, required this.child});
+  final Color color;
+  final Widget child;
+
+  @override
+  State<RouteSurface> createState() => _RouteSurfaceState();
+}
+
+class _RouteSurfaceState extends State<RouteSurface> {
+  static final _layers = <_RouteSurfaceState>[];
+
+  static void _sync() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      routeSurface.value = _layers.lastOrNull?.widget.color;
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _layers.add(this);
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(RouteSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.color != oldWidget.color) _sync();
+  }
+
+  @override
+  void dispose() {
+    _layers.remove(this);
+    _sync();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

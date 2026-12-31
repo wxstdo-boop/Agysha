@@ -912,7 +912,7 @@ class _SmoothTypingPainter extends CustomPainter {
     if (fieldRo == null || overlayRo is! RenderBox) return;
 
     final RenderEditable? editable = _findEditable(fieldRo);
-    if (editable == null || !editable.attached || editable.obscureText) return;
+    if (editable == null || !editable.attached) return;
     onOffset(editable.offset);
 
     // Где поле нарисовало бы текст — в координатах нашего слоя.
@@ -924,6 +924,11 @@ class _SmoothTypingPainter extends CustomPainter {
     );
     if (!origin.isFinite) return;
 
+    // Only the caret geometry may be painted over a masked field.
+    if (editable.obscureText) {
+      drawCursor?.call(canvas, editable, origin);
+      return;
+    }
     _paintRoundedSelection(canvas, editable, origin);
     drawCursor?.call(canvas, editable, origin);
     if (glyphs.isEmpty && ghosts.isEmpty) return;

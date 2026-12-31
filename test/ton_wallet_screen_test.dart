@@ -21,6 +21,7 @@ import 'package:ton_dart/ton_dart.dart'
 const _channel = MethodChannel('agysha/ton_privacy');
 
 class _Vault extends WalletVault {
+  _Vault({super.version});
   bool local = false;
   @override
   Future<String> recovery(String pin) async {
@@ -83,6 +84,33 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await initPrefs();
   });
+  testWidgets('V5 keeps its relay note throughout the switch to TON', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (_) async => null);
+    final api = _Api();
+    addTearDown(api.close);
+    await tester.pumpWidget(LocaleProvider(
+      locale: const Locale('ru'),
+      child: MaterialApp(home: TonWalletScreen(
+        usdt: true,
+        action: TonAction.send,
+        service: TonService(_Vault(version: 5)..local = true, api),
+      )),
+    ));
+    await tester.pumpAndSettle();
+    final relay = find.textContaining('Ретранслятор оплачивает');
+    expect(relay, findsOneWidget);
+    expect(find.textContaining('Бета в основной сети'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('wallet_asset_switch')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(relay, findsOneWidget);
+    expect(find.textContaining('Для USDT контракту'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(relay, findsNothing);
+    expect(api.submitted, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Истёкшая подпись при сбое сети остаётся до проверки истории', (tester) async {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (_) async => null);
     final vault = _Vault();

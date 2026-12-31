@@ -63,7 +63,10 @@ void main() {
     expect(press.enabled, isTrue, reason: 'подкраска должна остаться');
     expect(press.enableTilt, isFalse, reason: 'наклон ведёт наружная плитка');
     expect(press.pressedScale, 1.0);
-    expect(press.pressOverlay, isNotNull);
+    expect(press.pressOverlay, isNull);
+    final ink = Theme.of(tester.element(find.byType(ListTile)));
+    expect(ink.splashColor.b, greaterThan(ink.splashColor.r));
+    expect(ink.highlightColor.a, greaterThan(0));
   });
 
   test('в Уголке разработчика плитка первая и идёт до переключателей', () {

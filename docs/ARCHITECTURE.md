@@ -26,7 +26,7 @@ Agysha — Flutter-приложение с нативным Android-слоем. 
   Android: AlarmReceiver · AlarmForegroundService · OverlayService
 ```
 
-Цифры: тестов объявлено 1500, файлов тестов 273, файлов в lib/screens 57, в lib/services 82, в lib/widgets 96.
+Цифры: тестов объявлено 1501, файлов тестов 273, файлов в lib/screens 57, в lib/services 82, в lib/widgets 96.
 
 Счёт ведёт `tool/docs_sync.py`: он считает файлы и тесты по репозиторию и
 обновляет строку выше. Руками эти числа не правятся — иначе они снова

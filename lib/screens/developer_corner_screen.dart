@@ -353,6 +353,7 @@ class _DeveloperModePasswordDialogState
                             children: [
                               SmoothTyping(
                                 controller: _maskedController,
+                                smoothCursor: true,
                                 style: theme.textTheme.bodyLarge,
                                 duration: const Duration(milliseconds: 190),
                                 ghosts: true,
