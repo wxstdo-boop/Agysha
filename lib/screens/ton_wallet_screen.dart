@@ -954,7 +954,9 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     if (!_ready && _step != _Step.restore) {
       return [
         if (_busy)
-          _fadeText(_t('Preparing'))
+          const SizedBox(height: 48, child: Center(child: SizedBox.square(
+            dimension: 19, child: CircularProgressIndicator(strokeWidth: 2),
+          )))
         else
           _button('Retry', () => _run(_open)),
         if (_canRestore && !_busy)
@@ -1024,7 +1026,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             Text(_service.vault.version == 5 ? _t('Funds').replaceAll('V4R2', 'V5R1') : _t('Funds')),
             _fadeText(
               _balance == null
-                  ? _t(_busy ? 'Checking' : 'Unavailable')
+                  ? '—'
                   : _usdt
                   ? '${formatTon(_balance!, decimals: 6)} USDT'
                   : '${formatGramBalance(_balance!)} GRAM',
@@ -1374,7 +1376,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                   ? 0
                   : _step == _Step.confirm
                   ? 620
-                  : 480,
+                  : 650,
             ),
             curve: Curves.easeInOutSine,
             tween: Tween(begin: 0, end: 1),

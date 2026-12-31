@@ -1,3 +1,4 @@
+import '../widgets/tilt_surface.dart';
 import '../utils/context_menu.dart';
 import '../utils/italic_controller.dart';
 import 'dart:convert';
@@ -137,7 +138,10 @@ class _DebugLogsScreenState extends State<DebugLogsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(Translations.t('debugLogsTitle', context, 'Логи')),
+        title: TiltLabel(
+          stable: true,
+          child: Text(Translations.t('debugLogsTitle', context, 'Логи')),
+        ),
         leading: const BackButtonTooltip(),
         centerTitle: true,
         actions: [
@@ -257,15 +261,18 @@ class _DebugLogsScreenState extends State<DebugLogsScreen> {
                     ? Center(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 32),
-                          child: Text(
-                            Translations.t(
-                              'debugLogsEmpty',
-                              context,
-                              'Записей нет',
-                            ),
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
+                          child: TiltLabel(
+                            stable: true,
+                            child: Text(
+                              Translations.t(
+                                'debugLogsEmpty',
+                                context,
+                                'Записей нет',
+                              ),
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
                             ),
                           ),
                         ),
@@ -288,7 +295,7 @@ class _DebugLogsScreenState extends State<DebugLogsScreen> {
   Widget _chip(DebugLogLevel? level, String label) {
     final selected = _level == level;
     return FilterChip(
-      label: Text(label),
+      label: TiltLabel(stable: true, child: Text(label)),
       selected: selected,
       onSelected: (_) => setState(() => _level = level),
       visualDensity: VisualDensity.compact,
@@ -325,16 +332,22 @@ class _LogCard extends StatelessWidget {
           tilePadding: const EdgeInsets.symmetric(horizontal: 12),
           childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           leading: Icon(icon, size: 20, color: accent),
-          title: Text(
-            record.text,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyMedium,
+          title: TiltLabel(
+            stable: true,
+            child: Text(
+              record.text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium,
+            ),
           ),
-          subtitle: Text(
-            '${record.timeLabel} · ${record.levelLabel} · ${record.title}',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
+          subtitle: TiltLabel(
+            stable: true,
+            child: Text(
+              '${record.timeLabel} · ${record.levelLabel} · ${record.title}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
           ),
           children: [

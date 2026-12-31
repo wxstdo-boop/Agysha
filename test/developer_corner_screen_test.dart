@@ -50,6 +50,7 @@ void main() {
       ),
     );
 
+    expect(find.text("Такси Делюкс"), findsOneWidget);
     final textField = tester.widget<TextField>(find.byType(TextField));
     expect(textField.obscureText, isTrue);
     expect(textField.autofocus, isFalse);
@@ -81,7 +82,7 @@ void main() {
     );
     expect(unlocked, isFalse);
 
-    await tester.enterText(find.byType(TextField), '7720');
+    await tester.enterText(find.byType(TextField), '5283');
     await tester.tap(find.text('Открыть'));
     await tester.pump();
     expect(unlocked, isTrue);
@@ -128,7 +129,6 @@ void main() {
           home: DeveloperCornerScreen(
             title: 'Уголок разработчика',
             controlsLabel: 'ЭКСПЕРИМЕНТАЛЬНЫЕ НАСТРОЙКИ',
-            subtitle: 'Скрытые настройки',
             disableLabel: 'Выключить режим разработчика',
             accent: Colors.deepPurple,
             onDisable: () async {},

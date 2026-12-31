@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 
 import '../services/haptics.dart';
 
@@ -547,6 +548,24 @@ class _AlarmsScreenState extends State<AlarmsScreen>
         ? theme.colorScheme.primary.withValues(alpha: 0.35)
         : theme.colorScheme.outlineVariant.withValues(alpha: 0.30);
 
+    final labelStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [FontFeature.tabularFigures()],
+      color: ink,
+    );
+    final timing = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero : const Duration(milliseconds: 820);
+    return LayoutBuilder(builder: (context, bounds) {
+      // Only the border changes width. Both text layers retain their layout
+      // throughout the transition, including rapid reversals.
+      final probe = TextPainter(
+        text: TextSpan(text: text, style: labelStyle),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final pillWidth = (probe.width.ceilToDouble() + 60).clamp(0.0, bounds.maxWidth);
+      probe.dispose();
     return Padding(
       key: const ValueKey('next_alarm_hero_pill'),
       padding: const EdgeInsets.only(bottom: 12),
@@ -561,7 +580,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
           scrollAxis: Axis.vertical,
           samplingQuality: FilterQuality.high,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 630),
+            width: pillWidth,
+            duration: timing,
             curve: Curves.easeInOutSine,
             decoration: ShapeDecoration(
               color: pillBg,
@@ -569,9 +589,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                 side: BorderSide(color: borderColor, width: 0.9),
               ),
               shadows: [
-                if (hasActive)
                   BoxShadow(
-                    color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                    color: theme.colorScheme.primary.withValues(alpha: hasActive ? .12 : 0),
                     blurRadius: 16,
                     spreadRadius: -4,
                     offset: const Offset(0, 3),
@@ -580,31 +599,22 @@ class _AlarmsScreenState extends State<AlarmsScreen>
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: LayoutBuilder(
-                builder: (context, bounds) => AnimatedSize(
-                  duration: const Duration(milliseconds: 630),
-                  curve: Curves.easeInOutSine,
-                  clipBehavior: Clip.none,
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 630),
-                    switchInCurve: Curves.easeInOutSine,
-                    switchOutCurve: Curves.easeInOutSine,
-                    layoutBuilder: (current, old) => Stack(
-                      clipBehavior: Clip.none,
-                      alignment: Alignment.center,
-                      children: [
-                        for (final previous in old)
-                          Positioned.fill(
-                            key: previous.key,
-                            child: OverflowBox(
-                              minWidth: 0,
-                              maxWidth: bounds.maxWidth,
-                              child: ExcludeSemantics(child: previous),
-                            ),
-                          ),
-                        ?current,
-                      ],
-                    ),
+              child: OverflowBox(
+                fit: OverflowBoxFit.deferToChild,
+                minWidth: 0,
+                maxWidth: (bounds.maxWidth - 34).clamp(24.0, double.infinity),
+                child: AnimatedSwitcher(
+                  duration: timing,
+                  reverseDuration: timing,
+                  switchInCurve: const Interval(.26, 1, curve: Curves.easeInOutSine),
+                  switchOutCurve: const Interval(.44, 1, curve: Curves.easeInOutSine),
+                  layoutBuilder: (current, old) => Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      if (old.isNotEmpty) ExcludeSemantics(child: old.last),
+                      ?current,
+                    ],
+                  ),
                     child: Row(
                       key: ValueKey((hasActive, text)),
                       mainAxisSize: MainAxisSize.min,
@@ -628,26 +638,20 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                               maxLines: 1,
                               softWrap: false,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                                color: ink,
-                              ),
+                              style: labelStyle,
                             ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                ),
               ),
             ),
           ),
         ),
       ),
     );
+    });
   }
 
   Widget _buildAlarmList(

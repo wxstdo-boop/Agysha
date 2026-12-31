@@ -1,3 +1,4 @@
+import '../widgets/tilt_surface.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -22,8 +23,11 @@ class ActionLogScreen extends StatelessWidget {
         final entries = ActionLog.entries.reversed.toList(growable: false);
         return Scaffold(
           appBar: AppBar(
-            title: Text(
-              Translations.t('actionLogOpen', context, 'Журнал действий'),
+            title: TiltLabel(
+              stable: true,
+              child: Text(
+                Translations.t('actionLogOpen', context, 'Журнал действий'),
+              ),
             ),
             leading: const BackButtonTooltip(),
             centerTitle: true,
@@ -80,21 +84,24 @@ class ActionLogScreen extends StatelessWidget {
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 32),
-                    child: Text(
-                      ActionLog.enabled.value
-                          ? Translations.t(
-                              'actionLogEmpty',
-                              context,
-                              'Пока пусто — действия появятся здесь',
-                            )
-                          : Translations.t(
-                              'actionLogDisabledHint',
-                              context,
-                              'Логирование выключено. Включите его в меню отладки.',
-                            ),
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
+                    child: TiltLabel(
+                      stable: true,
+                      child: Text(
+                        ActionLog.enabled.value
+                            ? Translations.t(
+                                'actionLogEmpty',
+                                context,
+                                'Пока пусто — действия появятся здесь',
+                              )
+                            : Translations.t(
+                                'actionLogDisabledHint',
+                                context,
+                                'Логирование выключено. Включите его в меню отладки.',
+                              ),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),
@@ -124,13 +131,16 @@ class ActionLogScreen extends StatelessWidget {
                           children: [
                             SizedBox(
                               width: 56,
-                              child: Text(
-                                entry.timeLabel,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
+                              child: TiltLabel(
+                                stable: true,
+                                child: Text(
+                                  entry.timeLabel,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -138,17 +148,24 @@ class ActionLogScreen extends StatelessWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    entry.message,
-                                    style: theme.textTheme.bodySmall,
+                                  TiltLabel(
+                                    stable: true,
+                                    child: Text(
+                                      entry.message,
+                                      style: theme.textTheme.bodySmall,
+                                    ),
                                   ),
                                   const SizedBox(height: 2),
-                                  Text(
-                                    entry.category,
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: colors.primary.withValues(
-                                        alpha: 0.7,
-                                      ),
+                                  TiltLabel(
+                                    stable: true,
+                                    child: Text(
+                                      entry.category,
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: colors.primary.withValues(
+                                              alpha: 0.7,
+                                            ),
+                                          ),
                                     ),
                                   ),
                                 ],

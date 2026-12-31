@@ -841,7 +841,6 @@ const Map<String, String> _ru = {
   'devModeInvalidCode': 'Код не подошёл. Попробуйте ещё раз.',
   'devModeUnlock': 'Открыть',
   'devToolsTitle': 'Инструменты разработчика',
-  'devToolsSubtitle': 'Скрытые настройки для тонкой полировки приложения.',
   'devModeDisable': 'Выключить режим разработчика',
   'debugModeTitle': 'Режим отладки',
   'debugModeSubtitle': 'Служебные режимы для проверки приложения.',
@@ -882,7 +881,7 @@ const Map<String, String> _ru = {
   'devPromptUnsaved': 'Есть несохранённые изменения',
   'devPromptSaveError': 'Не удалось сохранить. Нажмите «Сохранить».',
   'devPromptSave': 'Сохранить',
-  'forgeTitle': 'Кузница',
+  'forgeTitle': 'Метавселенная Ады',
   'forgeSubtitle': 'Живой чат с агентом: спроси о коде или попроси изменить.',
   'forgeTokenSection': 'ДОСТУП К GITHUB',
   'forgeTokenHint': 'Classic token: права repo (Contents, Pull requests).',
@@ -1133,16 +1132,6 @@ const Map<String, String> _ru = {
   'berserkCardTitle': 'МАКСИМАЛЬНЫЙ АПГРЕЙД УРОВНЯ BERSERK',
   'berserkCardSubtitle':
       'Зажми «плюс» на любом экране — откроется режим личной силы и фокуса.',
-  'taskNotesTitle': 'Вспомнил, что использую…',
-  'taskNotesSubtitle':
-      'Зажми задачу на 5 секунд — откроется быстрый список с заметкой до 1000 символов, которая останется прямо на задаче.',
-  'taskNoteSheetTitle': 'Вспомнил, что использую…',
-  'taskNoteSheetSubtitle':
-      'Запиши короткую заметку до 1000 символов — она сохранится на задаче.',
-  'taskNoteHint': 'Зачем я держу эту задачу? Для чего она?',
-  'clearNote': 'Очистить',
-  'taskNoteCleared': 'Заметка очищена',
-  'taskNoteSaved': 'Заметка сохранена',
   'berserkTitle': 'МАКСИМАЛЬНЫЙ АПГРЕЙД\nУРОВНЯ BERSERK',
   'berserkSubtitle':
       'Короткий режим силы: внимание, выдержка, действие. Держи «плюс» на любом экране — и он открыт.',

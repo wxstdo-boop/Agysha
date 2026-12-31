@@ -191,7 +191,6 @@ extension _SettingsTransfer on _SettingsScreenState {
         'setting_modal_key',
         'perfectionism_mode',
         'berserk_mode',
-        'task_quick_notes_mode',
       };
       for (final entry in decoded.entries) {
         if (entry.value == null) continue;

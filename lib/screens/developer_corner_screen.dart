@@ -5,12 +5,10 @@ import 'package:flutter/services.dart';
 import '../utils/context_menu.dart';
 import '../utils/italic_controller.dart';
 import '../utils/design_tokens.dart';
-import '../widgets/canary_icon.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import '../widgets/smooth_char_counter.dart';
 import '../widgets/smooth_typing.dart';
-import '../widgets/stagger_in.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
 
 /// Единая «карточная» пластика экрана — в стиле карточек питания:
@@ -130,6 +128,7 @@ Widget devWavyTile(
 class DeveloperModePasswordDialog extends StatefulWidget {
   final String title;
   final String prompt;
+  static const developerCornerCode = '5283';
   final String invalidCode;
   final String cancelLabel;
   final String unlockLabel;
@@ -149,7 +148,7 @@ class DeveloperModePasswordDialog extends StatefulWidget {
     required this.unlockLabel,
     required this.onCancel,
     required this.onUnlock,
-    this.code = '7720',
+    this.code = developerCornerCode,
   });
 
   @override
@@ -314,20 +313,26 @@ class _DeveloperModePasswordDialogState
                           ),
                         ),
                         const SizedBox(height: 18),
-                        Text(
-                          widget.title,
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
+                        TiltLabel(
+                          stable: true,
+                          child: Text(
+                            widget.title,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 7),
-                        Text(
-                          widget.prompt,
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            height: 1.45,
+                        TiltLabel(
+                          stable: true,
+                          child: Text(
+                            widget.prompt,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              height: 1.45,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 24),
@@ -353,7 +358,9 @@ class _DeveloperModePasswordDialogState
                                 ghosts: true,
                                 cursorColor: accent,
                                 builder: (typingStyle) => TextField(
-                                  selectionControls: SmoothTyping.balls(context),
+                                  selectionControls: SmoothTyping.balls(
+                                    context,
+                                  ),
                                   style: typingStyle,
                                   controller: _controller,
                                   focusNode: _focusNode,
@@ -440,14 +447,22 @@ class _DeveloperModePasswordDialogState
                                           padding: const EdgeInsets.only(
                                             left: 50,
                                           ),
-                                          child: Text(
-                                            '••••',
-                                            style: theme.textTheme.bodyLarge
-                                                ?.copyWith(
-                                                  color: colors.onSurfaceVariant
-                                                      .withValues(alpha: 0.42),
-                                                  letterSpacing: 1.2,
-                                                ),
+                                          child: TiltLabel(
+                                            stable: true,
+                                            child: Text(
+                                              widget.code == DeveloperModePasswordDialog.developerCornerCode
+                                                  ? 'Такси Делюкс'
+                                                  : '••••',
+                                              style: theme.textTheme.bodyLarge
+                                                  ?.copyWith(
+                                                    color: colors
+                                                        .onSurfaceVariant
+                                                        .withValues(
+                                                          alpha: 0.42,
+                                                        ),
+                                                    letterSpacing: .3,
+                                                  ),
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -466,12 +481,15 @@ class _DeveloperModePasswordDialogState
                                 opacity: _invalid ? 1 : 0,
                                 duration: const Duration(milliseconds: 240),
                                 curve: Curves.easeInOut,
-                                child: Text(
-                                  widget.invalidCode,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.error,
+                                child: TiltLabel(
+                                  stable: true,
+                                  child: Text(
+                                    widget.invalidCode,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.error,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -491,7 +509,10 @@ class _DeveloperModePasswordDialogState
                                 ),
                                 child: TextButton(
                                   onPressed: _busy ? null : widget.onCancel,
-                                  child: TiltLabel(child: Text(widget.cancelLabel)),
+                                  child: TiltLabel(
+                                    stable: true,
+                                    child: Text(widget.cancelLabel),
+                                  ),
                                 ),
                               ),
                             ),
@@ -505,19 +526,15 @@ class _DeveloperModePasswordDialogState
                                   milliseconds: 220,
                                 ),
                                 child: FilledButton.icon(
-                                  onPressed: _busy ? null : _submit,
-                                  icon: SizedBox.square(
-                                    dimension: 18,
-                                    child: _busy
-                                        ? const CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          )
-                                        : const Icon(
-                                            Icons.lock_open_rounded,
-                                            size: 18,
-                                          ),
+                                  onPressed: _submit,
+                                  icon: const Icon(
+                                    Icons.lock_open_rounded,
+                                    size: 18,
                                   ),
-                                  label: TiltLabel(child: Text(widget.unlockLabel)),
+                                  label: TiltLabel(
+                                    stable: true,
+                                    child: Text(widget.unlockLabel),
+                                  ),
                                   style: FilledButton.styleFrom(
                                     padding: const EdgeInsets.symmetric(
                                       vertical: 15,
@@ -547,9 +564,9 @@ class _DeveloperModePasswordDialogState
 class DeveloperCornerScreen extends StatefulWidget {
   final String title;
   final String controlsLabel;
-  final String subtitle;
   final String disableLabel;
   final Future<void> Function() onDisable;
+  final Widget? featured;
   final List<Widget> children;
   final Color accent;
 
@@ -557,9 +574,9 @@ class DeveloperCornerScreen extends StatefulWidget {
     super.key,
     required this.title,
     required this.controlsLabel,
-    required this.subtitle,
     required this.disableLabel,
     required this.onDisable,
+    this.featured,
     required this.children,
     required this.accent,
   });
@@ -591,7 +608,17 @@ class _DeveloperCornerScreenState extends State<DeveloperCornerScreen> {
       child: Scaffold(
         appBar: AppBar(
           leading: const BackButtonTooltip(),
-          title: Text(widget.title),
+          title: TiltLabel(
+            stable: true,
+            doubleSample: true,
+            child: Text(
+              widget.title,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: colors.onSurface.withValues(alpha: .81),
+              ),
+            ),
+          ),
           centerTitle: true,
           backgroundColor: Colors.transparent,
         ),
@@ -605,97 +632,38 @@ class _DeveloperCornerScreenState extends State<DeveloperCornerScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    RepaintBoundary(
-                      child: PressScale(
-                        pressedScale: 0.985,
-                        enableTilt: true,
-                        duration: const Duration(milliseconds: 140),
-                        releaseDuration: const Duration(milliseconds: 220),
-                        child: Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: devCardDecoration(theme, widget.accent),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 54,
-                                height: 54,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: widget.accent.withValues(alpha: 0.16),
-                                  border: Border.all(
-                                    color: widget.accent.withValues(alpha: 0.4),
-                                  ),
-                                ),
-                                child: const Center(
-                                  child: CanaryIcon(size: 36),
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    TiltLabel(
-                                      child: Text(
-                                        widget.title,
-                                        style: theme.textTheme.titleLarge
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 5),
-                                    TiltLabel(
-                                      child: Text(
-                                        widget.subtitle,
-                                        style: theme.textTheme.bodyMedium
-                                            ?.copyWith(
-                                              color: colors.onSurfaceVariant,
-                                              height: 1.4,
-                                            ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                    if (widget.featured case final featured?) ...[
+                      devWavyTile(
+                        context,
+                        accent: widget.accent,
+                        child: featured,
                       ),
-                    ),
-                    const SizedBox(height: 28),
+                      const SizedBox(height: 16),
+                    ],
                     Row(
                       children: [
                         Icon(
-                          Icons.tune_rounded,
+                          Icons.science_outlined,
                           size: 18,
                           color: widget.accent,
                         ),
                         const SizedBox(width: 9),
-                        Text(
-                          widget.controlsLabel,
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: widget.accent,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.1,
+                        TiltLabel(
+                          stable: true,
+                          child: Text(
+                            widget.controlsLabel,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: widget.accent,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.1,
+                            ),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 10),
-                    for (var i = 0; i < widget.children.length; i++)
-                      StaggerIn(
-                        index: i,
-                        step: const Duration(milliseconds: 95),
-                        duration: const Duration(milliseconds: 440),
-                        // Плашки — как карточки питания: градиентное
-                        // «кольцо»-обводка + извилистая линия по краю.
-                        child: devWavyTile(
-                          context,
-                          accent: widget.accent,
-                          child: widget.children[i],
-                        ),
-                      ),
+                    for (final item in widget.children)
+                      devWavyTile(context, accent: widget.accent, child: item),
                     const SizedBox(height: 22),
                     Align(
                       alignment: Alignment.center,
@@ -710,9 +678,20 @@ class _DeveloperCornerScreenState extends State<DeveloperCornerScreen> {
                             Icons.lock_outline_rounded,
                             size: 18,
                           ),
-                          label: TiltLabel(child: Text(widget.disableLabel)),
+                          label: TiltLabel(
+                            stable: true,
+                            doubleSample: true,
+                            child: Text(
+                              widget.disableLabel,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
                           style: TextButton.styleFrom(
-                            foregroundColor: colors.error,
+                            foregroundColor: colors.error.withValues(
+                              alpha: .78,
+                            ),
                             padding: const EdgeInsets.symmetric(
                               horizontal: 18,
                               vertical: 12,

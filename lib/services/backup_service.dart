@@ -206,7 +206,6 @@ Future<Map<String, dynamic>> buildBackupPayload() async {
     'setting_ai_tracking',
     'perfectionism_mode',
     'berserk_mode',
-    'task_quick_notes_mode',
     'setting_ada_proactive',
   };
   for (final key in stringSettingKeys) {

@@ -85,14 +85,16 @@ class AlarmService extends ChangeNotifier {
   Future<void> toggle(String id) async {
     final idx = _alarms.indexWhere((a) => a.id == id);
     if (idx != -1) {
-      _alarms[idx].enabled = !_alarms[idx].enabled;
-      if (!_alarms[idx].enabled) {
+      final alarm = _alarms[idx];
+      alarm.enabled = !alarm.enabled;
+      // Start the countdown transition before Android responds to cancellation.
+      notifyListeners();
+      if (!alarm.enabled) {
         try {
           await AlarmScheduler.cancelAlarmClock(id.hashCode);
           await AlarmScheduler.stopRingingAlarm(id.hashCode);
         } catch (_) {}
       }
-      notifyListeners();
       await _save();
     }
   }

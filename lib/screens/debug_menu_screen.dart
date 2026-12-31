@@ -1,3 +1,4 @@
+import '../widgets/tilt_surface.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
@@ -60,7 +61,10 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(Translations.t('debugMenuTitle', context, 'Отладка')),
+        title: TiltLabel(
+          stable: true,
+          child: Text(Translations.t('debugMenuTitle', context, 'Отладка')),
+        ),
         leading: const BackButtonTooltip(),
         centerTitle: true,
       ),
@@ -83,23 +87,33 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
                     size: 28,
                   ),
                   const SizedBox(height: 10),
-                  Text(
-                    Translations.t('debugModeTitle', context, 'Режим отладки'),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: colors.primary,
+                  TiltLabel(
+                    stable: true,
+                    child: Text(
+                      Translations.t(
+                        'debugModeTitle',
+                        context,
+                        'Режим отладки',
+                      ),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: colors.primary,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text(
-                    Translations.t(
-                      'debugModeSubtitle',
-                      context,
-                      'Служебные режимы приложения. Видны только отсюда.',
-                    ),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
+                  TiltLabel(
+                    stable: true,
+                    child: Text(
+                      Translations.t(
+                        'debugModeSubtitle',
+                        context,
+                        'Служебные режимы приложения. Видны только отсюда.',
+                      ),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ],
@@ -130,18 +144,24 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
                       if (mounted) setState(() {});
                     },
                     secondary: const Icon(Icons.developer_mode_rounded),
-                    title: Text(
-                      Translations.t(
-                        'debugModeTitle',
-                        context,
-                        'Режим отладки',
+                    title: TiltLabel(
+                      stable: true,
+                      child: Text(
+                        Translations.t(
+                          'debugModeTitle',
+                          context,
+                          'Режим отладки',
+                        ),
                       ),
                     ),
-                    subtitle: Text(
-                      Translations.t(
-                        'debugModeToggleHint',
-                        context,
-                        'Держит служебное меню под рукой, пока включено',
+                    subtitle: TiltLabel(
+                      stable: true,
+                      child: Text(
+                        Translations.t(
+                          'debugModeToggleHint',
+                          context,
+                          'Держит служебное меню под рукой, пока включено',
+                        ),
                       ),
                     ),
                   ),
@@ -156,18 +176,24 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
                       if (mounted) setState(() {});
                     },
                     secondary: const Icon(Icons.receipt_long_outlined),
-                    title: Text(
-                      Translations.t(
-                        'actionLogTitle',
-                        context,
-                        'Логирование действий',
+                    title: TiltLabel(
+                      stable: true,
+                      child: Text(
+                        Translations.t(
+                          'actionLogTitle',
+                          context,
+                          'Логирование действий',
+                        ),
                       ),
                     ),
-                    subtitle: Text(
-                      Translations.t(
-                        'actionLogSubtitle',
-                        context,
-                        'По умолчанию выключено: журнал пишется только пока включён',
+                    subtitle: TiltLabel(
+                      stable: true,
+                      child: Text(
+                        Translations.t(
+                          'actionLogSubtitle',
+                          context,
+                          'По умолчанию выключено: журнал пишется только пока включён',
+                        ),
                       ),
                     ),
                   ),
@@ -187,18 +213,24 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
               children: [
                 ListTile(
                   leading: const Icon(Icons.memory_rounded),
-                  title: Text(
-                    Translations.t(
-                      'debugSystemTitle',
-                      context,
-                      'Системная информация',
+                  title: TiltLabel(
+                    stable: true,
+                    child: Text(
+                      Translations.t(
+                        'debugSystemTitle',
+                        context,
+                        'Системная информация',
+                      ),
                     ),
                   ),
-                  subtitle: Text(
-                    Translations.t(
-                      'debugSystemSubtitle',
-                      context,
-                      'Устройство, версии, память и живой FPS',
+                  subtitle: TiltLabel(
+                    stable: true,
+                    child: Text(
+                      Translations.t(
+                        'debugSystemSubtitle',
+                        context,
+                        'Устройство, версии, память и живой FPS',
+                      ),
                     ),
                   ),
                   trailing: const Icon(
@@ -214,14 +246,20 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.fact_check_outlined),
-                  title: Text(
-                    Translations.t('debugChecksTitle', context, 'Проверки'),
+                  title: TiltLabel(
+                    stable: true,
+                    child: Text(
+                      Translations.t('debugChecksTitle', context, 'Проверки'),
+                    ),
                   ),
-                  subtitle: Text(
-                    Translations.t(
-                      'debugChecksSubtitle',
-                      context,
-                      'Хранилище, данные, уведомления, переводы, часы',
+                  subtitle: TiltLabel(
+                    stable: true,
+                    child: Text(
+                      Translations.t(
+                        'debugChecksSubtitle',
+                        context,
+                        'Хранилище, данные, уведомления, переводы, часы',
+                      ),
                     ),
                   ),
                   trailing: const Icon(
@@ -237,14 +275,20 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.list_alt_rounded),
-                  title: Text(
-                    Translations.t('debugLogsTitle', context, 'Логи'),
+                  title: TiltLabel(
+                    stable: true,
+                    child: Text(
+                      Translations.t('debugLogsTitle', context, 'Логи'),
+                    ),
                   ),
-                  subtitle: Text(
-                    Translations.t(
-                      'debugLogsSubtitle',
-                      context,
-                      'INFO, WARNING, ERROR: поиск, фильтр и отчёт',
+                  subtitle: TiltLabel(
+                    stable: true,
+                    child: Text(
+                      Translations.t(
+                        'debugLogsSubtitle',
+                        context,
+                        'INFO, WARNING, ERROR: поиск, фильтр и отчёт',
+                      ),
                     ),
                   ),
                   trailing: const Icon(
@@ -260,18 +304,28 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.article_outlined),
-                  title: Text(
-                    Translations.t('actionLogOpen', context, 'Журнал действий'),
+                  title: TiltLabel(
+                    stable: true,
+                    child: Text(
+                      Translations.t(
+                        'actionLogOpen',
+                        context,
+                        'Журнал действий',
+                      ),
+                    ),
                   ),
                   trailing: ValueListenableBuilder<int>(
                     valueListenable: ActionLog.revision,
                     builder: (context, _, _) => Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          '${ActionLog.entries.length}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
+                        TiltLabel(
+                          stable: true,
+                          child: Text(
+                            '${ActionLog.entries.length}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -288,18 +342,24 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.error_outline_rounded),
-                  title: Text(
-                    Translations.t('debugErrorsTitle', context, 'Ошибки'),
+                  title: TiltLabel(
+                    stable: true,
+                    child: Text(
+                      Translations.t('debugErrorsTitle', context, 'Ошибки'),
+                    ),
                   ),
                   trailing: ValueListenableBuilder<int>(
                     valueListenable: ErrorLog.revision,
                     builder: (context, _, _) => Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          '${ErrorLog.entries.length}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
+                        TiltLabel(
+                          stable: true,
+                          child: Text(
+                            '${ErrorLog.entries.length}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -320,10 +380,13 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
           const DebugDiagnosticsCard(),
           const SizedBox(height: 20),
           Center(
-            child: Text(
-              'Agysha v$kAppVersion · ${Translations.t('debugBuildLabel', context, 'служебная сборка')}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant.withValues(alpha: 0.7),
+            child: TiltLabel(
+              stable: true,
+              child: Text(
+                'Agysha v$kAppVersion · ${Translations.t('debugBuildLabel', context, 'служебная сборка')}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant.withValues(alpha: 0.7),
+                ),
               ),
             ),
           ),

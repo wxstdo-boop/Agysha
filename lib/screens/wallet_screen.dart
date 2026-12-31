@@ -643,9 +643,15 @@ class _WalletScreenState extends State<WalletScreen>
     );
   }
 
-  Widget _accountContent(Widget child) => FadeTransition(
+  Widget _accountContent(Widget child, {bool history = false}) => FadeTransition(
     opacity: _accountFade,
-    child: IgnorePointer(ignoring: _switchingWallet, child: child),
+    child: AnimatedOpacity(
+      opacity: history || _owner != null || _balanceError != null ? 1 : 0,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero : const Duration(milliseconds: 720),
+      curve: Curves.easeInOutSine,
+      child: IgnorePointer(ignoring: _switchingWallet, child: child),
+    ),
   );
 
   // Only the account-specific fields disappear. Recreate their internal
@@ -679,7 +685,7 @@ class _WalletScreenState extends State<WalletScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _accountField('name', _smoothValue(
-                    _title ?? 'Баланс кошелька',
+                    _owner == null ? ' ' : (_title ?? 'Баланс кошелька'),
                     theme.textTheme.titleSmall,
                     title: true,
                   )),
@@ -805,40 +811,37 @@ class _WalletScreenState extends State<WalletScreen>
             ),
           ),
         )),
-        if (_owner != null)
-          _accountField('deals', DailyDeals(owner: _owner!))
-        else
-          const SizedBox(height: 48),
+        _accountField('deals', _owner == null
+            ? const SizedBox(height: 48)
+            : DailyDeals(owner: _owner!)),
 
-        AnimatedSize(
-          duration: const Duration(milliseconds: 380),
+        // Lay out the real reminder even before the local address resolves.
+        // Its space is reserved while the card face is transparent.
+        _accountContent(AnimatedSize(
+          duration: const Duration(milliseconds: 620),
+          curve: Curves.easeInOutSine,
           alignment: Alignment.topLeft,
           child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 380),
+            duration: const Duration(milliseconds: 600),
+            switchInCurve: Curves.easeInOutSine,
+            switchOutCurve: Curves.easeInOutSine,
             child: TiltLabel(
               stable: true,
-              key: ValueKey((warning, _owner == null, _device)),
+              key: ValueKey((warning, _owner == null || _device)),
               child: Text(
                 Translations.t(
-                  warning ??
-                      (_owner == null
-                          ? 'tonPreparing'
-                          : _device
-                          ? 'tonBackupNotice'
-                          : 'tonLegacy'),
+                  warning ?? (_owner == null || _device ? 'tonBackupNotice' : 'tonLegacy'),
                   context,
                 ),
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: warning == null && _device
-                      ? theme.colorScheme.onPrimaryContainer.withValues(
-                          alpha: .68,
-                        )
+                  color: warning == null
+                      ? theme.colorScheme.onPrimaryContainer.withValues(alpha: .68)
                       : null,
                 ),
               ),
             ),
           ),
-        ),
+        )),
       ],
     );
   }
@@ -1700,7 +1703,7 @@ class _WalletScreenState extends State<WalletScreen>
                     if (_android)
                       KeyedSubtree(
                         key: _historyBox,
-                        child: _accountContent(_recent(theme)),
+                        child: _accountContent(_recent(theme), history: true),
                       ),
                     if (!_android || _api.configured)
                       AnimatedSize(

@@ -127,12 +127,12 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     _lastFrame = time;
     if (_holdDirection != 0) {
       _velocity +=
-          (_holdDirection * 1.65 - _velocity) * (1 - math.exp(-seconds * 8));
+          (_holdDirection * .84 - _velocity) * (1 - math.exp(-seconds * 4.5));
       _fingerGoal += _velocity * seconds;
     }
     final delta = _fingerGoal - _pos;
     // Approach the target without snapping from full speed to a stop.
-    final step = seconds * 5.8;
+    final step = seconds * (_holdDirection == 0 ? 5.8 : 1.9);
     final falloff = math.exp(-2 * delta.abs() / step);
     final next = delta.abs() < .002
         ? _fingerGoal

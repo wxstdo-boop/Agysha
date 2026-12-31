@@ -222,7 +222,6 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _devMode = false;
   bool _perfectionism = false;
   bool _berserk = false;
-  bool _taskNotes = false;
   bool _haptics = true;
   bool _sounds = false;
   bool _optimize = false;
@@ -349,7 +348,6 @@ class _SettingsScreenState extends State<SettingsScreen>
       _loadDevMode(),
       _loadPerfectionism(),
       _loadBerserk(),
-      _loadTaskNotes(),
       _loadHaptics(),
       _loadSounds(),
       _loadOptimize(),
@@ -487,10 +485,6 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   Future<void> _loadBerserk() async {
     _berserk = await SettingsService.loadBerserk();
-  }
-
-  Future<void> _loadTaskNotes() async {
-    _taskNotes = await SettingsService.loadTaskNotes();
   }
 
   Future<void> _loadHaptics() async {

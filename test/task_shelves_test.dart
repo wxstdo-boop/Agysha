@@ -324,7 +324,7 @@ void main() {
 
   testWidgets('drag keeps a tall task one opaque surface', (tester) async {
     await seedAndPump(tester, [
-      Task(id: 'long', title: 'Длинная задача', note: 'Длинная заметка ' * 180),
+      Task(id: 'long', title: 'Длинная задача ' * 180),
       Task(id: 'next', title: 'Соседняя задача'),
       Task(id: 'next2', title: 'Следующая задача'),
     ]);
