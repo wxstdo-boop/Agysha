@@ -179,7 +179,7 @@ void main() {
 
     test('блик есть у всех кнопок «Сохранить»', () {
       for (final path in [
-        'lib/screens/tasks_screen.dart',
+        // Task editing lives in AddTaskScreen. The quick-note sheet was removed.
         'lib/screens/add_task_screen.dart',
         'lib/screens/add_alarm_screen.dart',
         'lib/screens/add_habit_screen.dart',

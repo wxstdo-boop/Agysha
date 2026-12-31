@@ -643,9 +643,15 @@ class _WalletScreenState extends State<WalletScreen>
     );
   }
 
-  Widget _accountContent(Widget child) => FadeTransition(
+  Widget _accountContent(Widget child, {bool history = false}) => FadeTransition(
     opacity: _accountFade,
-    child: IgnorePointer(ignoring: _switchingWallet, child: child),
+    child: AnimatedOpacity(
+      opacity: history || _owner != null || _balanceError != null ? 1 : 0,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero : const Duration(milliseconds: 720),
+      curve: Curves.easeInOutSine,
+      child: IgnorePointer(ignoring: _switchingWallet, child: child),
+    ),
   );
 
   // Only the account-specific fields disappear. Recreate their internal
@@ -805,10 +811,9 @@ class _WalletScreenState extends State<WalletScreen>
             ),
           ),
         )),
-        if (_owner != null)
-          _accountField('deals', DailyDeals(owner: _owner!))
-        else
-          const SizedBox(height: 48),
+        _accountField('deals', _owner == null
+            ? const SizedBox(height: 48)
+            : DailyDeals(owner: _owner!)),
 
         // Lay out the real reminder even before the local address resolves.
         // Its space is reserved while the card face is transparent.
@@ -1482,17 +1487,7 @@ class _WalletScreenState extends State<WalletScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (_android)
-                        AnimatedOpacity(
-                          opacity: _owner != null || _balanceError != null ? 1 : 0,
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero : const Duration(milliseconds: 720),
-                          curve: Curves.easeInOutSine,
-                          child: IgnorePointer(
-                            ignoring: _owner == null,
-                            child: _balanceCard(theme),
-                          ),
-                        ),
+                      if (_android) _balanceCard(theme),
                       if (!_android || _api.configured) ...[
                         if (_android) const Divider(height: 24),
                         Text(
@@ -1708,7 +1703,7 @@ class _WalletScreenState extends State<WalletScreen>
                     if (_android)
                       KeyedSubtree(
                         key: _historyBox,
-                        child: _accountContent(_recent(theme)),
+                        child: _accountContent(_recent(theme), history: true),
                       ),
                     if (!_android || _api.configured)
                       AnimatedSize(
