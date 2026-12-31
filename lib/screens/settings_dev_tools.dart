@@ -15,7 +15,7 @@ extension _SettingsDevTools on _SettingsScreenState {
       barrierLabel: Translations.t('devMode', context),
       barrierColor: Colors.black.withValues(alpha: 0.62),
       transitionDuration: const Duration(milliseconds: 460),
-      pageBuilder: (ctx, _, _) => MediaQuery.removeViewInsets(
+      pageBuilder: (ctx, _, _) => BackPreview(child: MediaQuery.removeViewInsets(
         context: ctx,
         removeBottom: true,
         child: SafeArea(
@@ -47,7 +47,7 @@ extension _SettingsDevTools on _SettingsScreenState {
             ),
           ),
         ),
-      ),
+      )),
       transitionBuilder: (ctx, animation, _, child) {
         final curved = CurvedAnimation(
           parent: animation,
@@ -88,7 +88,7 @@ extension _SettingsDevTools on _SettingsScreenState {
       barrierLabel: title,
       barrierColor: Colors.black.withValues(alpha: 0.62),
       transitionDuration: const Duration(milliseconds: 460),
-      pageBuilder: (ctx, _, _) => MediaQuery.removeViewInsets(
+      pageBuilder: (ctx, _, _) => BackPreview(child: MediaQuery.removeViewInsets(
         context: ctx,
         removeBottom: true,
         child: SafeArea(
@@ -114,7 +114,7 @@ extension _SettingsDevTools on _SettingsScreenState {
             ),
           ),
         ),
-      ),
+      )),
       transitionBuilder: (ctx, animation, _, child) {
         final curved = CurvedAnimation(
           parent: animation,
@@ -161,7 +161,7 @@ extension _SettingsDevTools on _SettingsScreenState {
     if (!mounted) return;
     await Navigator.of(
       context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const DebugMenuScreen()));
+    ).push(MaterialPageRoute<void>(builder: (_) => const BackPreview(child: DebugMenuScreen())));
   }
 
   Future<void> _showDevToolsScreen() async {
@@ -243,7 +243,7 @@ extension _SettingsDevTools on _SettingsScreenState {
             }
           }
 
-          return DeveloperCornerScreen(
+          return BackPreview(child: DeveloperCornerScreen(
             title: _developerCornerTitle(routeContext),
             controlsLabel: _developerControlsLabel(routeContext),
             disableLabel: Translations.t(
@@ -289,10 +289,10 @@ extension _SettingsDevTools on _SettingsScreenState {
                           reverseTransitionDuration: const Duration(
                             milliseconds: 260,
                           ),
-                          pageBuilder: (_, _, _) => const ForgeScreen(
+                          pageBuilder: (_, _, _) => const BackPreview(child: ForgeScreen(
                             owner: kUpdateRepoOwner,
                             repo: kUpdateRepoName,
-                          ),
+                          )),
                           transitionsBuilder: (context, animation, _, child) {
                             final curved = CurvedAnimation(
                               parent: animation,
@@ -447,7 +447,7 @@ extension _SettingsDevTools on _SettingsScreenState {
                 onTap: () => saveHighRefresh(!highRefreshFlag.value),
               ),
             ],
-          );
+          ));
         },
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           return FadeTransition(

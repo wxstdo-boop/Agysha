@@ -1,3 +1,4 @@
+import '../utils/page_transitions.dart';
 import '../widgets/tilt_surface.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -239,7 +240,7 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
                   ),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => const DebugSystemScreen(),
+                      builder: (_) => const BackPreview(child: DebugSystemScreen()),
                     ),
                   ),
                 ),
@@ -268,7 +269,7 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
                   ),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => const DebugChecksScreen(),
+                      builder: (_) => const BackPreview(child: DebugChecksScreen()),
                     ),
                   ),
                 ),
@@ -297,7 +298,7 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
                   ),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => const DebugLogsScreen(),
+                      builder: (_) => const BackPreview(child: DebugLogsScreen()),
                     ),
                   ),
                 ),
@@ -335,7 +336,7 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
                   ),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => const ActionLogScreen(),
+                      builder: (_) => const BackPreview(child: ActionLogScreen()),
                     ),
                   ),
                 ),
@@ -369,7 +370,7 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
                   ),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => const DebugErrorsScreen(),
+                      builder: (_) => const BackPreview(child: DebugErrorsScreen()),
                     ),
                   ),
                 ),

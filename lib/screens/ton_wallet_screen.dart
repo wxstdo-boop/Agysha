@@ -156,7 +156,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       (widget.action == TonAction.settings &&
           (globalPrefs.getBool(_assetPreference) ?? true));
   bool _transferPin = false;
-  bool get _canGasless => _usdt && _service.vault.version == 5;
+  bool get _supportsGasless => _service.vault.version == 5;
   String get _symbol => _usdt ? 'USDT' : 'TON';
   String? _error;
   WalletV4? _wallet;
@@ -1198,7 +1198,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
               _usdtNote(
                 Padding(
                   padding: const EdgeInsets.only(top: 16),
-                  child: Text(_t(_canGasless ? 'GaslessHint' : 'Gas')),
+                  child: Text(_t(_supportsGasless ? 'GaslessHint' : 'Gas')),
                 ),
               ),
             ],

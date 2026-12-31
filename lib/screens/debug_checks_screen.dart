@@ -1,3 +1,4 @@
+import '../utils/page_transitions.dart';
 import '../widgets/tilt_surface.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -407,7 +408,7 @@ class _DebugChecksScreenState extends State<DebugChecksScreen> {
                       OutlinedButton.icon(
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => const ActionLogScreen(),
+                            builder: (_) => const BackPreview(child: ActionLogScreen()),
                           ),
                         ),
                         icon: const Icon(Icons.article_outlined, size: 18),

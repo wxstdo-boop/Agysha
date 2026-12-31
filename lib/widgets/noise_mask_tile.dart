@@ -96,14 +96,7 @@ class NoiseMaskTile extends StatelessWidget {
               smoothPressOverlay: false,
               duration: const Duration(milliseconds: 610),
               releaseDuration: const Duration(milliseconds: 850),
-              // Подкраска нажатия живёт внутри скругления самой плитки:
-              // волна InkWell шла прямоугольником поверх каймы уголка.
-              minTapProgress: .48,
-              pressOverlay: pressTintOverlay(
-                BorderRadius.circular(20),
-                color: _accent,
-                strength: .19,
-              ),
+              // Use the same Material ink as adjacent developer tiles.
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 560),
                 curve: Curves.easeInOutSine,
@@ -115,13 +108,10 @@ class NoiseMaskTile extends StatelessWidget {
                     alpha: enabled ? (playing ? 0.10 : 0.07) : 0.0,
                   ),
                 ),
-                // Волна и подсветка InkWell выключены: отклик даёт
-                // PressScale внутри скругления, а ink рисовался
-                // прямоугольником поверх каймы.
                 child: Theme(
                   data: Theme.of(context).copyWith(
-                    splashColor: Colors.transparent,
-                    highlightColor: Colors.transparent,
+                    splashColor: _accent.withValues(alpha: .18),
+                    highlightColor: _accent.withValues(alpha: .08),
                   ),
                   child: Material(
                     type: MaterialType.transparency,

@@ -163,7 +163,7 @@ void main() {
     expect(activity, contains('lastFlutterSurface = color'));
     // Match the visible Scaffold even when a custom theme overrides surface.
     expect(File('lib/main.dart').readAsStringSync(),
-        contains('_syncWindowSurface(theme.scaffoldBackgroundColor)'));
+        allOf(contains('override ?? theme.scaffoldBackgroundColor'), contains('_syncWindowSurface(surface)')));
   });
 
   test('системное окно и Flutter не борются за цвет верхней панели', () {

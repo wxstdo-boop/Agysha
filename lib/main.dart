@@ -1190,13 +1190,18 @@ class AgyshaAppState extends State<AgyshaApp>
   // switch to a hard-coded keyboard colour during pause or resume.
   int? _windowSurface;
   Timer? _windowSync;
+  final _lastSurfaceUpdate = Stopwatch()..start();
   void _syncWindowSurface(Color surface) {
     if (kIsWeb || !Platform.isAndroid) return;
     final value = surface.withAlpha(255).toARGB32();
     if (value == _windowSurface) return;
     _windowSurface = value;
     _windowSync?.cancel();
-    _windowSync = Timer(const Duration(milliseconds: 100), () async {
+    // Apply isolated route changes immediately. Coalesce consecutive theme
+    // animation frames instead of allocating an Android drawable every frame.
+    final wait = _lastSurfaceUpdate.elapsedMilliseconds < 50 ? 90 : 0;
+    _lastSurfaceUpdate.reset();
+    _windowSync = Timer(Duration(milliseconds: wait), () async {
       if (!mounted) return;
       try {
         await const MethodChannel('agysha/window_surface')
@@ -2911,16 +2916,17 @@ class AgyshaAppState extends State<AgyshaApp>
             // The currently visible route can override these defaults
             // via its own annotation. No competing post-frame writes.
             final theme = Theme.of(context);
-            _syncWindowSurface(theme.scaffoldBackgroundColor);
-            return AnnotatedRegion<SystemUiOverlayStyle>(
-              value: surfaceSystemBars(
-                theme.brightness,
-                theme.scaffoldBackgroundColor,
-              ),
-              child: ColoredBox(
-                color: theme.scaffoldBackgroundColor,
-                child: app,
-              ),
+            return ValueListenableBuilder<Color?>(
+              valueListenable: routeSurface,
+              child: app,
+              builder: (_, override, child) {
+                final surface = override ?? theme.scaffoldBackgroundColor;
+                _syncWindowSurface(surface);
+                return AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: surfaceSystemBars(theme.brightness, surface),
+                  child: ColoredBox(color: surface, child: child),
+                );
+              },
             );
           },
         );

@@ -18,6 +18,7 @@ import '../services/wallet_api_service.dart';
 import '../widgets/smooth_typing.dart';
 import '../widgets/rename_item_dialog.dart';
 import '../utils/design_tokens.dart';
+import '../utils/page_transitions.dart' show RouteSurface;
 import '../utils/name_text.dart';
 import '../utils/italic_controller.dart';
 import '../utils/snackbar.dart';
@@ -1380,7 +1381,7 @@ class _WalletScreenState extends State<WalletScreen>
       const Color(0x317e0e22),
       theme.colorScheme.surface,
     );
-    return Scaffold(
+    return RouteSurface(color: wine, child: Scaffold(
       backgroundColor: wine,
       appBar: AppBar(
         backgroundColor: wine,
@@ -1810,12 +1811,27 @@ class _WalletScreenState extends State<WalletScreen>
                 ),
               ],
             ),
-            const SizedBox(height: Spacing.sm),
-            const _ServerNotice(),
+            AnimatedSwitcher(
+              duration: Duration(
+                milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 820,
+              ),
+              switchOutCurve: Curves.easeInOutCubic,
+              transitionBuilder: (child, animation) => SizeTransition(
+                sizeFactor: animation,
+                alignment: Alignment.topCenter,
+                child: FadeTransition(opacity: animation, child: child),
+              ),
+              child: _showHint
+                  ? const Padding(
+                      padding: EdgeInsets.only(top: Spacing.sm),
+                      child: _ServerNotice(),
+                    )
+                  : null,
+            ),
           ],
         ),
       ),
-    );
+    ));
   }
 }
 

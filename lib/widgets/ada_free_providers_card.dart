@@ -61,7 +61,7 @@ class AdaFreeProvidersCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 5),
+                  const SizedBox(height: 1),
                   TiltLabel(
                     stable: true,
                     child: Text(
