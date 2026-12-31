@@ -5,7 +5,7 @@ import '../services/haptics.dart';
 
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, compute;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit, RenderParagraph;
 import 'package:material_ui/material_ui.dart';
@@ -228,7 +228,7 @@ class _AiGuideFloatingButtonState extends State<AiGuideFloatingButton> {
   Widget _buildFab(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return SmoothTooltip(
-      message: Translations.t('aiGuide', context, 'Ада Край (Cry 0.4)'),
+      message: Translations.t('aiGuide', context, 'Ада Край (Cry 0.72)'),
       preferredAbove: true,
       child: PressScale(
         pressedScale: 0.92,
@@ -351,7 +351,7 @@ Future<void> showAiGuideChat(BuildContext context) {
     // чёрный полумрак: лист закрывался, а если закрытие пришлось на жест,
     // экран под ним ещё догонял затухание — читалось как «остался задний
     // фон». Сам лист почти непрозрачный, ему затемнение не нужно.
-    barrierColor: Colors.black12,
+    barrierColor: Colors.transparent,
     // Плавный выезд и мягкое закрытие с естественным затуханием (easeOutCubic / easeInCubic)
     sheetAnimationStyle: appSheetStyle().copyWith(
       // Уход короче общего: лист уже сложился вниз своей складкой, и
@@ -1110,6 +1110,8 @@ class _AiChatBodyState extends State<_AiChatBody>
   /// «мигает с пустого Ады и проходит путь до этого». С кэшем повторное
   /// открытие сразу рисует историю в первом кадре.
   static List<AiMessage>? _historyCache;
+  // Editing or sending replaces the list and invalidates the association.
+  static final _diskSnapshots = Expando<String>();
   String _lang = 'en';
   String _callLanguage = 'ru';
   int _quotaLeft = 0;
@@ -1192,7 +1194,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         ..clear()
         ..addAll(cached);
       _seedLastTs();
-      _historySnapshot = jsonEncode(cached);
+      _historySnapshot = _diskSnapshots[cached] ?? jsonEncode(cached);
       _historyLoaded = true;
     } else {
       _loadHistory();
@@ -1280,18 +1282,20 @@ class _AiChatBodyState extends State<_AiChatBody>
       SettingsService.loadLanguageCode()
           .then((language) {
             if (!mounted) return;
-            setState(() => _lang = language);
+            if (_lang != language) setState(() => _lang = language);
             _claimRewards();
           })
           .catchError((_) {});
       AiGuideService.hfRemainingToday()
           .then((remaining) {
-            if (mounted) setState(() => _quotaLeft = remaining);
+            if (mounted && remaining != _quotaLeft) {
+              setState(() => _quotaLeft = remaining);
+            }
           })
           .catchError((_) {});
       AiGuideService.currentModelLabel()
           .then((label) {
-            if (mounted && label.isNotEmpty) {
+            if (mounted && label.isNotEmpty && label != _modelLabel) {
               setState(() => _modelLabel = label);
             }
           })
@@ -1301,7 +1305,11 @@ class _AiChatBodyState extends State<_AiChatBody>
   }
 
   void _startSyncPolling() {
-    if (_syncTimer != null) return;
+    if (_syncTimer != null ||
+        !_callAppVisible ||
+        _chatRouteAnimation?.status != AnimationStatus.completed) {
+      return;
+    }
     _syncTick();
     _syncTimer = Timer.periodic(
       const Duration(milliseconds: 700),
@@ -1321,6 +1329,8 @@ class _AiChatBodyState extends State<_AiChatBody>
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _callAppVisible = false;
+      _syncTimer?.cancel();
+      _syncTimer = null;
       _toneCheck?.cancel();
       _callOpeningPending = false;
       _cancelCallInitiative();
@@ -1335,6 +1345,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     } else if (state == AppLifecycleState.resumed) {
       _callAppDetached = false;
       _callAppVisible = true;
+      if (_deferredInitStarted) _startSyncPolling();
       unawaited(_checkTone());
       _syncCallAvailability();
       _armCallInitiative();
@@ -1384,9 +1395,16 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   /// Вставка символа своей клавиатурой в позицию каретки — с заменой
   /// выделенного фрагмента. Системный IME для этого не нужен.
+  String? _pendingTemplate;
+
   void _insertChar(String ch) {
     final t = _inputCtrl.text;
     final sel = _inputCtrl.selection;
+    if (_pendingTemplate == t && sel.isCollapsed && sel.end == t.length &&
+        RegExp(r'^[а-яёА-ЯЁa-zA-Z0-9]').hasMatch(ch)) {
+      ch = ' $ch';
+    }
+    _pendingTemplate = null;
     if (t.length - (sel.isValid ? sel.end - sel.start : 0) + ch.length >
         13000) {
       return;
@@ -1586,7 +1604,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     final epoch = _historyEpoch;
     try {
       final raw = await JsonFile.read(_historyKey);
-      if (fromReport && _historyLoaded && raw == _historySnapshot) return;
+      if (_historyLoaded && raw == _historySnapshot && raw != null) return;
       if (epoch != _historyEpoch) return;
       if (raw == null || raw.isEmpty) _historySnapshot = raw;
       if (raw != null && raw.isNotEmpty) {
@@ -1594,9 +1612,12 @@ class _AiChatBodyState extends State<_AiChatBody>
         // Отсекаем только то, что старше явной очистки чата. При
         // clearedAt == 0 фильтр по метке выбрасывал ВСЕ старые сообщения
         // без ts — человек выходил из чата и возвращался в пустую ленту.
-        final loaded = AiChatStore.parse(
-          raw,
-        ).where((m) => AiGuideService.visibleInChat(m, clearedAt)).toList();
+        final parsed = raw.length < 64000
+            ? AiChatStore.parse(raw)
+            : await compute(AiChatStore.parse, raw, debugLabel: 'Ada history');
+        final loaded = parsed
+            .where((m) => AiGuideService.visibleInChat(m, clearedAt))
+            .toList();
         if (mounted && epoch == _historyEpoch) {
           // НЕ заменяем ленту копией с диска: файл может отставать от
           // экрана (запись ещё в очереди, второй движок писал позже).
@@ -1652,6 +1673,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     }
     if (!mounted || epoch != _historyEpoch) return;
     _historyCache = List<AiMessage>.of(_messages);
+    _diskSnapshots[_historyCache!] = _historySnapshot;
     if (!_historyLoaded) setState(() => _historyLoaded = true);
   }
 
@@ -3933,12 +3955,12 @@ class _AiChatBodyState extends State<_AiChatBody>
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Заголовок: «Ада Край (Cry 0.4)»
+                        // Заголовок: «Ада Край (Cry 0.72)»
                         Text(
                           Translations.t(
                             'adaCryTitle',
                             context,
-                            'Ада Край (Cry 0.4)',
+                            'Ада Край (Cry 0.72)',
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -4319,11 +4341,12 @@ class _AiChatBodyState extends State<_AiChatBody>
               // столбом слева).
               leading: [_buildWebSearchToggle(context, theme)],
               onTap: (template) {
-                _inputCtrl.text = template;
-                _inputCtrl.selection = TextSelection.collapsed(
-                  offset: _inputCtrl.text.length,
+                _pendingTemplate = template;
+                _inputCtrl.value = TextEditingValue(
+                  text: template,
+                  selection: TextSelection.collapsed(offset: template.length),
                 );
-                _inputFocus.requestFocus();
+                _expandKeyboard();
               },
             ),
             // Подсказка про лимит Ады.
@@ -4528,10 +4551,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                                     child: SmoothTyping(
                                       ghosts: !_preparingSend,
                                       controller: _inputCtrl,
-                                      initialOpacity: 0.86,
-                                      duration: const Duration(
-                                        milliseconds: 115,
-                                      ),
+                                      smoothCursor: true,
                                       cursorColor: cs.primary,
                                       style: TextStyle(
                                         fontSize: 18,
@@ -4552,7 +4572,10 @@ class _AiChatBodyState extends State<_AiChatBody>
                                           // IME не поднимается: поле остаётся только
                                           // кареткой и выделением.
                                           readOnly: true,
-                                          showCursor: true,
+                                          showCursor:
+                                              !SmoothTyping.animatedCaret(
+                                                context,
+                                              ),
                                           selectionControls: SmoothTyping.balls(
                                             context,
                                           ),

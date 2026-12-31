@@ -62,7 +62,7 @@ void main() {
   });
 
   test('чат Ады закрывается без остатка затемнения', () {
-    expect(chat.contains('barrierColor: Colors.black12'), isTrue);
+    expect(chat.contains('barrierColor: Colors.transparent'), isTrue);
     expect(
       chat.contains('reverseDuration: const Duration(milliseconds: 150)'),
       isTrue,

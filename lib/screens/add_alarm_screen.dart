@@ -621,7 +621,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
             border: editorBorder,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
-              vertical: 26,
+              vertical: 21,
             ),
             counter: ValueListenableBuilder<TextEditingValue>(
               valueListenable: _labelCtrl,

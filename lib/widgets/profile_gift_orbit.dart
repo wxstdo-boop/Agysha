@@ -87,8 +87,18 @@ class ProfileDrop extends StatelessWidget {
             ? child
             : Transform(
                 alignment: Alignment.center,
-                transform: Matrix4.diagonal3Values(1 + .06 * t, 1 + (downwardOnPositiveScroll ? .30 : .21) * t, 1)
-                  ..setEntry(3, 1, -(downwardOnPositiveScroll ? .30 : .195) * amount / radius),
+                transform:
+                    Matrix4.diagonal3Values(
+                      1 + .06 * t,
+                      1 + (downwardOnPositiveScroll ? .30 : .21) * t,
+                      1,
+                    )..setEntry(
+                      3,
+                      1,
+                      -(downwardOnPositiveScroll ? .30 : .195) *
+                          amount /
+                          radius,
+                    ),
                 child: child,
               );
         return CustomPaint(
@@ -115,20 +125,27 @@ class _LiquidOutline extends CustomClipper<Path> {
     final r = size.shortestSide / 2;
     // Плечо сначала расплывается, затем образуется округлое утолщение.
     // Две кубические кривые стыкуются по общей касательной.
-    final wave = math.sin(math.pi*t);
-    final w = r * (1 - .10*t + .055*wave);
-    final end = r * (1 + (avatar ? .8 : .49)*t);
-    final lobe = r*(.7071 - .27*t + .035*wave);
-    final middle = end*(.7071 + .014*t);
-    final dx = r*(.1875 - .27*t);
-    final dy = r*(.1875 - .045*t);
+    final wave = math.sin(math.pi * t);
+    final w = r * (1 - .10 * t + .055 * wave);
+    final end = r * (1 + (avatar ? .8 : .49) * t);
+    final lobe = r * (.7071 - .27 * t + .035 * wave);
+    final middle = end * (.7071 + .014 * t);
+    final dx = r * (.1875 - .27 * t);
+    final dy = r * (.1875 - .045 * t);
     final path = Path()
       ..moveTo(0, -r)
       ..cubicTo(.552 * w, -r, w, -.552 * r, w, 0)
-      ..cubicTo(w,r*(.265+.43*t),lobe+dx,middle-dy,lobe,middle)
-      ..cubicTo(lobe-dx,middle+dy,r*(.265+.035*t),end,0,end)
-      ..cubicTo(-r*(.265+.035*t),end,-lobe+dx,middle+dy,-lobe,middle)
-      ..cubicTo(-lobe-dx,middle-dy,-w,r*(.265+.43*t),-w,0)
+      ..cubicTo(w, r * (.265 + .43 * t), lobe + dx, middle - dy, lobe, middle)
+      ..cubicTo(lobe - dx, middle + dy, r * (.265 + .035 * t), end, 0, end)
+      ..cubicTo(
+        -r * (.265 + .035 * t),
+        end,
+        -lobe + dx,
+        middle + dy,
+        -lobe,
+        middle,
+      )
+      ..cubicTo(-lobe - dx, middle - dy, -w, r * (.265 + .43 * t), -w, 0)
       ..cubicTo(-w, -.552 * r, -.552 * w, -r, 0, -r)
       ..close();
     return path.transform(
@@ -140,7 +157,8 @@ class _LiquidOutline extends CustomClipper<Path> {
   }
 
   @override
-  bool shouldReclip(_LiquidOutline old) => amount != old.amount || avatar != old.avatar;
+  bool shouldReclip(_LiquidOutline old) =>
+      amount != old.amount || avatar != old.avatar;
 }
 
 class _LiquidRim extends CustomPainter {
@@ -618,12 +636,26 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
 
   void _grab(PointerDownEvent event) {
     _contacts.add(event.pointer);
-    // Keep the tap target under the finger while long-press/3D runs.
+    if (_contacts.length != 1) return;
+    final speed = _orbit.velocity;
     _pausePlayback();
+    // Brake within a small fraction of a token so the held gift stays under the finger.
+    final stop = (_orbit.value + (speed * .125).clamp(0, .009)).clamp(
+      _orbit.value,
+      math.max(_goal, _orbit.value),
+    );
+    if (stop > _orbit.value) {
+      _orbit.animateTo(
+        stop.toDouble(),
+        duration: const Duration(milliseconds: 375),
+        curve: Curves.decelerate,
+      );
+    }
   }
 
   void _release(PointerEvent event) {
-    _contacts.remove(event.pointer);
+    if (!_contacts.remove(event.pointer) || _contacts.isNotEmpty) return;
+    _orbit.stop();
     _syncPlayback();
   }
 
@@ -840,7 +872,7 @@ class _RenderOrbitProjection extends RenderProxyBox {
     // narrow headers. Occlusion is provided by the actual avatar layer.
     final scrollLift = _profileScrollFloatOffset(_config.scroll);
     // The name remains on the layout plane; only avatar and NFT artwork
-    // drift together. Keep the existing fade and hit exclusion relative to
+    // drift together. Keep the existing fade and fade relative to
     // the name's actual location rather than the translated avatar plane.
     final nameFade = _smootherStep((lift + scrollLift - 43) / 29);
     // A tilted/pressed avatar exposes a few pixels of the rear sprite.
@@ -851,12 +883,11 @@ class _RenderOrbitProjection extends RenderProxyBox {
     final coverage = 1 - .995 * rear * (1 - reveal);
     final alpha = (.89 + .08 * depth) * (1 - .24 * nameFade) * coverage;
     final overPhoto = distanceSquared < (radius + 10) * (radius + 10);
-    final overName =
-        lift + scrollLift > 43 && x.abs() < _config.sceneWidth * .31;
     final dx = x - 34;
     final dy = lift - 34;
     final overCamera = dx * dx + dy * dy < 28 * 28;
-    final interactive = !(overPhoto || overName || overCamera || alpha < .45);
+    final interactive =
+        !((depth < 0 && (overPhoto || overCamera)) || alpha < .45);
     final semanticsMoved =
         interactive &&
         WidgetsBinding.instance.platformDispatcher.semanticsEnabled;

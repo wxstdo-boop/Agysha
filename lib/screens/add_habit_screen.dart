@@ -548,7 +548,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                             border: editorBorder,
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 16,
-                              vertical: 23,
+                              vertical: 19,
                             ),
                           ),
                         ),
@@ -649,7 +649,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                   border: editorBorder,
                                   contentPadding: const EdgeInsets.symmetric(
                                     horizontal: 16,
-                                    vertical: 23,
+                                    vertical: 19,
                                   ),
                                 ),
                               ),

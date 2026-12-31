@@ -234,7 +234,7 @@ class _AddRealityCheckScreenState extends State<AddRealityCheckScreen> {
                           border: editorBorder,
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 16,
-                            vertical: 23,
+                            vertical: 19,
                           ),
                         ),
                       ),

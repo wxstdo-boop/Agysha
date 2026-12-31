@@ -1651,13 +1651,13 @@ class _ProfileScreenState extends State<ProfileScreen>
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      sheetAnimationStyle: _sheetStyle(),
+      sheetAnimationStyle: _sheetStyle().copyWith(reverseDuration: const Duration(milliseconds: 460)),
       // Лист сам открыть системный пикер не может: после его открытия поверх
       // листа системное окно вернулось бы в приложение, и «свой» лист остался
       // бы под ним. Поэтому выбор картинки идёт через владельца экрана, а лист
       // лишь получает готовый путь и показывает его.
       builder: (ctx) =>
-          _AddFriendSheet(onPickImage: _copyPickedImageToPrivateDir),
+          RepaintBoundary(child: _AddFriendSheet(onPickImage: _copyPickedImageToPrivateDir)),
     );
     // После закрытия листа снимаем фокус, чтобы системная клавиатура не
     // осталась висеть поверх профиля.

@@ -1246,5 +1246,8 @@ class _PageTickerGateState extends State<_PageTickerGate> {
 
   @override
   Widget build(BuildContext context) =>
-      TickerMode(enabled: _enabled, child: widget.child);
+      TickerMode(
+        enabled: _enabled && (ModalRoute.isCurrentOf(context) ?? true),
+        child: widget.child,
+      );
 }

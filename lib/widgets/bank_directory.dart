@@ -151,6 +151,23 @@ class _BankCount extends ImplicitlyAnimatedWidget {
 
 class _BankCountState extends AnimatedWidgetBaseState<_BankCount> {
   Tween<double>? _number;
+  static const digits = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
+  double _digit = 0;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final painter = TextPainter(
+      text: TextSpan(
+        text: '000',
+        style: DefaultTextStyle.of(context).style.merge(digits),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    _digit = painter.width / 3;
+    painter.dispose();
+  }
+
   @override
   void forEachTween(TweenVisitor<dynamic> visitor) {
     _number =
@@ -173,7 +190,6 @@ class _BankCountState extends AnimatedWidgetBaseState<_BankCount> {
 
   @override
   Widget build(BuildContext context) {
-    const digits = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
     final value = MediaQuery.disableAnimationsOf(context)
         ? widget.count
         : _number!.evaluate(animation).round();
@@ -181,7 +197,22 @@ class _BankCountState extends AnimatedWidgetBaseState<_BankCount> {
       label: '${widget.label}: ${widget.count}',
       excludeSemantics: true,
       child: RepaintBoundary(
-        child: Text('${widget.label}: $value', style: digits, maxLines: 1),
+        child: Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: '${widget.label}:'),
+              TextSpan(
+                text: ' ',
+                style: TextStyle(
+                  wordSpacing:
+                      _digit * (3 - value.toString().length).clamp(0, 2) / 2,
+                ),
+              ),
+              TextSpan(text: '$value', style: digits),
+            ],
+          ),
+          maxLines: 1,
+        ),
       ),
     );
   }

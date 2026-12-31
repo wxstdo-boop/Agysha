@@ -431,45 +431,44 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                     color: cs.primary,
                   ),
                 ),
-                const Spacer(),
-                AnimatedSwitcher(
-                  key: const ValueKey('due_label'),
-                  duration: const Duration(milliseconds: 410),
-                  switchInCurve: Curves.easeInOutSine,
-                  switchOutCurve: Curves.easeInOutSine,
-                  // Подпись прижата к ПРАВОМУ краю. По умолчанию AnimatedSwitcher
-                  // центрирует детей в Stack, а ширина «Сегодня» и «12.11»
-                  // разная — при смене текста правый край уезжал, это и читалось
-                  // как «дёргает вправо». Прижимаем содержимое вправо: правый
-                  // край неподвижен, меняется только левый.
-                  layoutBuilder: (currentChild, previousChildren) => Stack(
+                const SizedBox(width: 6),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
                     alignment: Alignment.centerRight,
-                    children: [
-                      if (previousChildren.isNotEmpty) previousChildren.last,
-                      ?currentChild,
-                    ],
-                  ),
-                  // Только КРОССФЕЙД: раньше подпись въезжала справа
-                  // (Offset(0.25, 0)) и читалась как «дёргает вправо».
-                  transitionBuilder: (child, anim) => FadeTransition(
-                    opacity: anim,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0, .14),
-                        end: Offset.zero,
-                      ).animate(anim),
-                      child: child,
+                    child: AnimatedSwitcher(
+                      key: const ValueKey('due_label'),
+                      duration: const Duration(milliseconds: 410),
+                      switchInCurve: Curves.easeInOutSine,
+                      switchOutCurve: Curves.easeInOutSine,
+                      // Подпись прижата к ПРАВОМУ краю. По умолчанию AnimatedSwitcher
+                      // центрирует детей в Stack, а ширина «Сегодня» и «12.11»
+                      // разная — при смене текста правый край уезжал, это и читалось
+                      // как «дёргает вправо». Прижимаем содержимое вправо: правый
+                      // край неподвижен, меняется только левый.
+                      layoutBuilder: (currentChild, previousChildren) => Stack(
+                        alignment: Alignment.centerRight,
+                        children: [
+                          if (previousChildren.isNotEmpty)
+                            previousChildren.last,
+                          ?currentChild,
+                        ],
+                      ),
+                      // Только КРОССФЕЙД: раньше подпись въезжала справа
+                      // (Offset(0.25, 0)) и читалась как «дёргает вправо».
+                      transitionBuilder: (child, anim) =>
+                          FadeTransition(opacity: anim, child: child),
+                      child: _dueAt == null
+                          ? const SizedBox.shrink(key: ValueKey('due_none'))
+                          : Text(
+                              _dueLabel(context, _dueAt!),
+                              key: ValueKey(_dueAt!.toIso8601String()),
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: cs.onSurface.withValues(alpha: .76),
+                              ),
+                            ),
                     ),
                   ),
-                  child: _dueAt == null
-                      ? const SizedBox.shrink(key: ValueKey('due_none'))
-                      : Text(
-                          _dueLabel(context, _dueAt!),
-                          key: ValueKey(_dueAt!.toIso8601String()),
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: cs.onSurface.withValues(alpha: .76),
-                          ),
-                        ),
                 ),
               ],
             ),
@@ -550,15 +549,8 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
         ).replaceAll('{n}', '${minutes ~/ 60}');
 
   String _dueLabel(BuildContext context, DateTime d) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(d.year, d.month, d.day);
-    final diff = day.difference(today).inDays;
-    if (diff < 0) return Translations.t('overdue', context, 'Просрочено');
-    if (diff == 0) return Translations.t('dueToday', context, 'Сегодня');
-    if (diff == 1) return Translations.t('dueTomorrow', context, 'Завтра');
     return '${d.day.toString().padLeft(2, '0')}.'
-        '${d.month.toString().padLeft(2, '0')}';
+        '${d.month.toString().padLeft(2, '0')}.${d.year}';
   }
 
   Future<void> _pickDueDate() async {
@@ -721,7 +713,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                           border: editorBorder,
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 16,
-                            vertical: 23,
+                            vertical: 19,
                           ),
                         ),
                       ),

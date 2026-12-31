@@ -12,8 +12,9 @@ class _BounceScrollBehavior extends MaterialScrollBehavior {
 
 Future<List<String>> _run(
   WidgetTester tester,
-  Future<void> Function() gesture,
-) async {
+  Future<void> Function() gesture, {
+  bool matchDrag = false,
+}) async {
   final calls = <String>[];
   await tester.pumpWidget(
     MaterialApp(
@@ -21,6 +22,7 @@ Future<List<String>> _run(
       home: Scaffold(
         body: SlidingPicker<String>(
           items: const ['', 'work', 'home'],
+          matchDrag: matchDrag,
           selected: '',
           onChanged: (c) => calls.add(c),
           itemBuilder: (context, c, selected) => Text(c.isEmpty ? 'ALL' : c),
@@ -38,6 +40,20 @@ Future<List<String>> _run(
 }
 
 void main() {
+  for (final tap in [false, true]) {
+    testWidgets('category commits once after settling (tap = $tap)', (
+      tester,
+    ) async {
+      final calls = await _run(
+        tester,
+        () => tap
+            ? tester.tapAt(const Offset(700, 20))
+            : tester.drag(find.byType(PageView), const Offset(-350, 0)),
+        matchDrag: true,
+      );
+      expect(calls, ['work']);
+    });
+  }
   testWidgets('drag settles on neighbor — onChanged fires once with it', (
     tester,
   ) async {

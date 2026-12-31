@@ -1253,6 +1253,7 @@ class AgyshaAppState extends State<AgyshaApp>
   /// запуск: дерево только построено, и метка `task_closed` (если осталась)
   /// не повод пересобирать его через `refreshApp`.
   bool _resumedOnce = false;
+  bool _savedOnHide = false;
 
   /// Момент ухода в фон. Пока с него прошло меньше [kRelockGrace], возврат
   /// в приложение НЕ требует PIN: короткий взгляд в уведомления/на часы не
@@ -2148,7 +2149,10 @@ class AgyshaAppState extends State<AgyshaApp>
       // Сворачивание/закрытие может заморозить процесс в любой момент,
       // поэтому при включённом автосохранении пишем данные сразу, не
       // дожидаясь следующего десятисекундного тика.
-      if (_autoSaveOn) _saveAllData(force: true);
+      if (_autoSaveOn && !_savedOnHide) {
+        _savedOnHide = true;
+        _saveAllData(force: true);
+      }
       if (!systemUiActive &&
           !_wakeScreenShowing &&
           !_locked &&
@@ -2171,6 +2175,7 @@ class AgyshaAppState extends State<AgyshaApp>
       return;
     }
     if (state == AppLifecycleState.resumed) {
+      _savedOnHide = false;
       if (!_homePushed && _splashEpoch == 0) _armBootWatchdog();
       // Приложение снова на переднем плане.
       // Баннер об обновлении, который в прошлый раз не встал (не было

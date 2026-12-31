@@ -36,7 +36,7 @@ class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
 
   late final _play = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 365),
+    duration: const Duration(milliseconds: 465),
     value: widget.playing ? 1 : 0,
   );
 
@@ -49,7 +49,7 @@ class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
         MediaQuery.maybeDisableAnimationsOf(context) == true) {
       _play.value = target;
     } else {
-      _play.animateTo(target, curve: Curves.easeOutCubic);
+      _play.animateTo(target, curve: Curves.easeInOutSine);
     }
   }
 
@@ -98,7 +98,7 @@ class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
         children: [
           PressScale(
             pressedScale: .89,
-            minTapProgress:.62,
+            minTapProgress: .62,
             curve: Curves.easeOutCubic,
             releaseCurve: Curves.easeInOutSine,
             duration: const Duration(milliseconds: 240),
@@ -147,19 +147,17 @@ class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
                 highlightColor: Colors.transparent,
                 hoverColor: Colors.transparent,
               ),
-              // Морфинг одной иконки вместо кросс-фейда двух. У
-              // AnimatedSwitcher уходящий и приходящий значки какое-то
-              // время лежат в одном Stack — при частых тапах на экране
-              // оказывались две кнопки play/pause одновременно. У
-              // AnimatedIcon кадр всегда ровно один.
-              icon: AnimatedIcon(
-                icon: AnimatedIcons.play_pause,
-                semanticLabel: playing
+              icon: Semantics(
+                label: playing
                     ? Translations.t('musicPause', context, 'Пауза')
                     : Translations.t('musicPlay', context, 'Играть'),
-                progress: _play,
-                color: cs.primary.withValues(alpha: .91),
-                size: 25,
+                child: CustomPaint(
+                  size: const Size.square(27),
+                  painter: _TransportMark(
+                    _play,
+                    cs.primary.withValues(alpha: .91),
+                  ),
+                ),
               ),
             ),
           ),
@@ -358,4 +356,38 @@ class _TrackTitleRevealClipper extends CustomClipper<Rect> {
   @override
   bool shouldReclip(_TrackTitleRevealClipper oldClipper) =>
       oldClipper.fraction != fraction || oldClipper.direction != direction;
+}
+
+/// Two bevelled blades join into a solid play triangle.
+class _TransportMark extends CustomPainter {
+  _TransportMark(this.progress, this.ink) : super(repaint: progress);
+  final Animation<double> progress;
+  final Color ink;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = progress.value;
+    double mix(double a, double b) => a + (b - a) * t;
+    final paint = Paint()..color = ink;
+    canvas.save();
+    canvas.scale(size.width / 28, size.height / 28);
+    final shape = Path()
+      ..moveTo(mix(5, 6), 5)
+      ..lineTo(mix(7, 11), 4)
+      ..lineTo(mix(15, 11), mix(8.5, 6))
+      ..lineTo(mix(15, 11), mix(19.5, 21))
+      ..lineTo(mix(7, 5), 24)
+      ..lineTo(5, mix(23, 7))
+      ..close()
+      ..moveTo(mix(14.5, 17), mix(8.25, 7))
+      ..lineTo(mix(24, 23), mix(13.5, 4))
+      ..lineTo(mix(24, 23), mix(14.5, 21))
+      ..lineTo(mix(14.5, 17), mix(19.75, 24))
+      ..close();
+    canvas.drawPath(shape, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_TransportMark old) =>
+      old.ink != ink || old.progress != progress;
 }
