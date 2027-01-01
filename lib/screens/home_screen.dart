@@ -1207,10 +1207,7 @@ class _PageTickerGate extends StatefulWidget {
 
 class _PageTickerGateState extends State<_PageTickerGate> {
   Timer? _sleep;
-  Timer? _wake;
-  // Pages crossed on a long jump stay mounted with their last frame.
-  // Wake only the destination rather than every intermediate ticker tree.
-  bool get _inView => (widget.page.value - widget.index).abs() < .085;
+  bool get _inView => (widget.page.value - widget.index).abs() < .9999;
   late bool _enabled = _inView;
 
   @override
@@ -1223,10 +1220,6 @@ class _PageTickerGateState extends State<_PageTickerGate> {
   void _sync() {
     // Scrubbing repeatedly crosses page boundaries. Keep the existing
     // ticker tree until commit instead of waking each page on every pass.
-    if (!_inView || sectionDragPage.value != null) {
-      _wake?.cancel();
-      _wake = null;
-    }
     if (sectionDragPage.value != null) {
       _sleep?.cancel();
       _sleep = null;
@@ -1235,12 +1228,7 @@ class _PageTickerGateState extends State<_PageTickerGate> {
     if (_inView) {
       _sleep?.cancel();
       _sleep = null;
-      if (!_enabled) {
-        _wake ??= Timer(const Duration(milliseconds: 32), () {
-          _wake = null;
-          if (mounted && _inView) setState(() => _enabled = true);
-        });
-      }
+      if (!_enabled) setState(() => _enabled = true);
     } else if (_enabled) {
       // Defer inherited TickerMode notifications past the landing frame.
       _sleep ??= Timer(const Duration(milliseconds: 160), () {
@@ -1253,7 +1241,6 @@ class _PageTickerGateState extends State<_PageTickerGate> {
   @override
   void dispose() {
     _sleep?.cancel();
-    _wake?.cancel();
     sectionDragPage.removeListener(_sync);
     widget.page.removeListener(_sync);
     super.dispose();
