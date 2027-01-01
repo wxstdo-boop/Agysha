@@ -255,6 +255,7 @@ class _PadKey extends StatelessWidget {
       label: label,
       child: PressScale(
         pressedScale: .912,
+        elasticEdges: false,
         softTilt: true,
         maxTiltAngle: .16,
         repeatGuard: Duration.zero,

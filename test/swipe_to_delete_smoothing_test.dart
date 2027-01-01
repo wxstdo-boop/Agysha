@@ -84,6 +84,27 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('резкий возврат вправо закрывает карточку плавно без удаления', (tester) async {
+    var confirmations = 0;
+    await pumpCard(tester, confirmDismiss: (_) async { confirmations++; return true; });
+    final card = find.text('card');
+    final start = tester.getTopLeft(card);
+    final gesture = await tester.startGesture(tester.getCenter(card));
+    await gesture.moveBy(const Offset(-150,0));
+    await tester.pump(const Duration(milliseconds: 45));
+    final left = dx(tester,start);
+    expect(left, lessThan(-100));
+    await gesture.moveBy(const Offset(240,0));
+    await gesture.up();
+    await tester.pump();
+    expect(dx(tester,start), closeTo(left,1));
+    await tester.pump(const Duration(milliseconds: 75));
+    expect(dx(tester,start), inExclusiveRange(left,-1));
+    await tester.pumpAndSettle();
+    expect(dx(tester,start),closeTo(0, .1));
+    expect(confirmations,0);
+  });
+
   testWidgets('красная плашка появляется постепенно по ходу жеста', (
     tester,
   ) async {

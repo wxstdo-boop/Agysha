@@ -1735,6 +1735,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                 waitDuration: const Duration(milliseconds: 520),
                 showDuration: const Duration(milliseconds: 2600),
                 child: Transform.scale(
+                  alignment: violet ? const Alignment(.70, 0) : Alignment.center,
                   scale: .67,
                   transformHitTests: false,
                   filterQuality: FilterQuality.high,
@@ -1788,8 +1789,11 @@ class _ProfileScreenState extends State<ProfileScreen>
                         fixedSize: const Size.square(46),
                         overlayColor: Colors.transparent,
                       ),
-                      icon: Icon(
-                        violet ? Icons.blur_on_rounded : Icons.account_balance_wallet_rounded,
+                      icon: violet ? Semantics(label: label, child: CustomPaint(
+                        size: const Size.square(25),
+                        painter: _JournalMark(Theme.of(context).colorScheme.onSurface),
+                      )) : Icon(
+                        Icons.account_balance_wallet_rounded,
                         size: 24,
                         semanticLabel: label,
                       ),

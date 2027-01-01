@@ -26,7 +26,7 @@ class ThemeGlyph extends StatelessWidget {
     return Transform.scale(
       scale: .92 + .08 * t,
       child: Opacity(
-        opacity: .46 + .27 * t,
+        opacity: .34 + .24 * t,
         child: RepaintBoundary(
           child: CustomPaint(
             size: Size.square(size),
@@ -147,17 +147,15 @@ class _ThemeGlyphPainter extends CustomPainter {
           ..lineTo(27, 30)
           ..close();
       case 'system':
-        // Three overlapping shutters around a clear aperture.
-        radial(
-          body,
-          Path()
-            ..moveTo(1, -21)
-            ..quadraticBezierTo(15, -20, 19, -6)
-            ..lineTo(-7, -6)
-            ..close(),
-          3,
-        );
-        disc(detail, 24, 24, 4);
+        // Split dial with a solid daylight half and a cut-out night half.
+        disc(body, 24, 24, 19);
+        body
+          ..moveTo(24, 9)
+          ..arcToPoint(const Offset(24, 39), radius: const Radius.circular(15))
+          ..cubicTo(12, 39, 36, 9, 24, 9)
+          ..close();
+        star(body, 16, 20, 6);
+        star(detail, 31, 28, 6);
       case 'systemLight':
         body
           ..moveTo(24, 3)

@@ -422,6 +422,7 @@ void main() {
                     id: id,
                     child: PressScale(
                       maxTiltAngle: .46,
+                      planarSprite: true,
                       artworkPerspective: true,
                       child: GestureDetector(
                         key: ValueKey(id),
@@ -467,7 +468,19 @@ void main() {
     };
     expect(sprites.values.map((image) => image.width), everyElement(inInclusiveRange(194, 195)));
     expect(sprites.values.map((image) => image.height), everyElement(inInclusiveRange(194, 195)));
-    await tester.tapAt(tester.getCenter(find.byKey(const ValueKey('one'))));
+    final target = find.byKey(const ValueKey('one'));
+    final held = await tester.startGesture(
+      tester.getCenter(target) + const Offset(5, -6),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 220));
+    final matrix = tester.widget<Transform>(find.ancestor(
+      of: target, matching: find.byKey(const ValueKey('press_scale_transform')),
+    )).transform;
+    expect(matrix.entry(3, 1).abs(), greaterThan(0));
+    expect(matrix.entry(2, 1), 0);
+    expect(matrix.entry(2, 0), 0);
+    await held.up();
     expect(taps, 1);
 
     final before = tester.widget<Stack>(find.byKey(_scene));

@@ -263,8 +263,8 @@ class ProfileOrbitArtwork extends StatefulWidget {
 }
 
 class _ProfileOrbitArtworkState extends State<ProfileOrbitArtwork> {
-  // 30 dp token + 16 dp on every edge for the unchanged shadow. At 4x
-  // a sprite is at most 248 x 248 (242 KiB); the profile has at most five.
+  // 30 dp token + 16 dp on every edge for the unchanged shadow. At 6x
+  // a sprite is at most 372 x 372 (541 KiB); the profile has at most five.
   static const _extent = 62.0;
   static Future<void> _captureQueue = Future<void>.value();
   ui.Image? _image;
@@ -872,6 +872,13 @@ class _RenderOrbitProjection extends RenderProxyBox {
 
   @override
   bool get alwaysNeedsCompositing => child != null;
+
+  // The retained transform can move a gift outside its original 30px
+  // slot without triggering layout. Reserve the entire swept paint area.
+  @override
+  Rect get paintBounds => Rect.fromLTRB(
+    -_config.reach - 8, -66, size.width + _config.reach + 8, size.height + 120,
+  );
 
   void _sync() {
     const radius = 48.0;

@@ -94,8 +94,15 @@ class RenderTiltSurface extends RenderTransform {
     // Keep the actual 3D pose for geometry and perspective artwork. For a
     // flat face (z=0), its exact x/y projection lets the engine antialias
     // the live glyphs on the same canvas as the rest of the control.
-    if (MatrixUtils.getAsTranslation(pose) != null ||
-        pose.entry(3, 0) != 0 ||
+    final translation = MatrixUtils.getAsTranslation(pose);
+    if (translation != null) {
+      // The overwhelming majority of cards are at rest. Reuse the resolved
+      // alignment instead of asking RenderTransform for a second matrix.
+      layer = null;
+      context.paintChild(surface, offset + translation);
+      return;
+    }
+    if (pose.entry(3, 0) != 0 ||
         pose.entry(3, 1) != 0 ||
         pose.entry(3, 2) != 0) {
       super.paint(context, offset);
