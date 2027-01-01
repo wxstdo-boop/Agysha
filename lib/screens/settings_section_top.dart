@@ -4,20 +4,37 @@ part of 'settings_screen.dart';
 extension _SettingsSectionTop on _SettingsScreenState {
   Widget _compactOptimizeTile(BuildContext context, ThemeData theme) {
     final on = _optimize;
-    return _settingsCardMotion(_CompactToggle(
-      on: on,
-      title: Translations.t('reduceMotion', context),
-      icon: Icons.speed_rounded,
-      onChanged: _setOptimize,
-      onLongPress: () => _openPerformance(context),
-    ));
+    return _settingsCardMotion(
+      _CompactToggle(
+        on: on,
+        title: Translations.t('reduceMotion', context),
+        icon: Icons.speed_rounded,
+        onChanged: _setOptimize,
+        onLongPress: () => _openPerformance(context),
+      ),
+    );
   }
 
   void _openPerformance(BuildContext context) {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      PageRouteBuilder<void>(
         settings: const RouteSettings(name: 'PerfPanelScreen'),
-        builder: (_) => const PerfPanelScreen(),
+        transitionDuration: const Duration(milliseconds: 390),
+        reverseTransitionDuration: const Duration(milliseconds: 310),
+        pageBuilder: (_, _, _) => const BackPreview(child: PerfPanelScreen()),
+        transitionsBuilder: (_, animation, _, child) {
+          final eased = animation.drive(CurveTween(curve: Curves.easeOutCubic));
+          return SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(.08, 0),
+              end: Offset.zero,
+            ).animate(eased),
+            child: FadeTransition(
+              opacity: eased,
+              child: RepaintBoundary(child: child),
+            ),
+          );
+        },
       ),
     );
   }
@@ -37,6 +54,7 @@ extension _SettingsSectionTop on _SettingsScreenState {
         'reality check',
         'rc',
         'плавность',
+        'недостающая переменная',
         'оптимизация',
         'анимации',
         'движение',

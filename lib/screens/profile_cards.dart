@@ -48,11 +48,12 @@ extension _ProfileCards on _ProfileScreenState {
               child: PressScale(
                 key: ValueKey('floating_talisman_${gift.id}'),
                 pressedScale: 0.88,
-                maxTiltAngle: .64,
+                maxTiltAngle: .50,
+                matchTiltTiming: true,
                 softTilt: true,
                 artworkPerspective: true,
-                duration: const Duration(milliseconds: 275),
-                releaseDuration: const Duration(milliseconds: 440),
+                duration: const Duration(milliseconds: 375),
+                releaseDuration: const Duration(milliseconds: 580),
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {

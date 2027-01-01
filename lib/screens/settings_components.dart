@@ -686,10 +686,7 @@ class _CompactToggle extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        if (onLongPress != null)
-                          SmoothTooltip(message: 'Плавность', child: badge)
-                        else
-                          badge,
+                        badge,
                         const Spacer(),
                         control!,
                       ],

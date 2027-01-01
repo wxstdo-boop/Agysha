@@ -237,8 +237,8 @@ String adaMorningPlan({
   if (habits.isNotEmpty) {
     lines.add(
       ru
-          ? 'Из привычек на сегодня: ${quotedList(habits, limit: limit)}.'
-          : 'Habits: ${quotedList(habits, limit: limit, conjunction: and)}.',
+          ? 'На сегодня осталось привычек — ${habits.length}.'
+          : 'Habits remaining: ${habits.length}.',
     );
   }
   if (alarmTimes.isEmpty && disabledAlarmTimes.isNotEmpty) {
@@ -349,10 +349,7 @@ String adaRussianEveningReview({
   required bool hasTasks,
 }) {
   final facts = [
-    if (total > 0)
-      done == total
-          ? 'Все привычки на сегодня отмечены.'
-          : 'Сегодня по привычкам: $done из $total.',
+    if (total > 0) 'Сегодня по привычкам: $done из $total.',
     if (left == 1)
       'Осталась одна задача.'
     else if (left > 1)

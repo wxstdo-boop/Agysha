@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../services/display_mode.dart';
+import '../utils/design_tokens.dart';
+import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
 import '../services/settings_service.dart';
 import '../utils/ambient_loop.dart';
 import '../utils/decor_prefs.dart';
@@ -36,6 +38,9 @@ class _PerfPanelScreenState extends State<PerfPanelScreen> {
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       // Частоту перечитываем вместе с кадром: режим окна меняется от
       // системы, и цифра должна быть текущей, а не с момента старта.
+      if (!TickerMode.valuesOf(context).enabled || ModalRoute.isCurrentOf(context) == false) {
+        return;
+      }
       unawaited(DisplayMode.readState());
       if (mounted) setState(() {});
     });
@@ -65,7 +70,16 @@ class _PerfPanelScreenState extends State<PerfPanelScreen> {
 
     return Scaffold(
       backgroundColor: cs.surface,
-      appBar: AppBar(title: const Text('Плавность'), centerTitle: false),
+      appBar: AppBar(
+        leading: const BackButtonTooltip(),
+        title: TiltLabel(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text('Недостающая переменная', style: cs.sectionHeading),
+          ),
+        ),
+        centerTitle: true,
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
@@ -172,10 +186,12 @@ class _PerfPanelScreenState extends State<PerfPanelScreen> {
                 unawaited(applyDecorFrozen(v));
                 setState(() {});
               },
-              title: const Text('Фон и декор: остановить'),
-              subtitle: const Text(
-                'Снег, ленты, гексагоны и прочая вечная анимация замирают. '
-                'Всё остальное работает как обычно',
+              title: const TiltLabel(child: Text('Фон и декор: остановить')),
+              subtitle: const TiltLabel(
+                child: Text(
+                  'Снег, ленты, гексагоны и прочая вечная анимация замирают. '
+                  'Всё остальное работает как обычно',
+                ),
               ),
             ),
             const SizedBox(height: 20),
@@ -202,21 +218,25 @@ class _PerfPanelScreenState extends State<PerfPanelScreen> {
                         _copied ? Icons.check_rounded : Icons.copy_rounded,
                         size: 18,
                       ),
-                      label: TiltLabel(child: Text(_copied ? 'Скопировано' : 'Скопировать')),
+                      label: TiltLabel(
+                        child: Text(_copied ? 'Скопировано' : 'Скопировать'),
+                      ),
                     ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 18),
-            Text(
-              'Счётчик считает всё время, пока приложение открыто, и по '
-              'кадрам подписывает экран, на котором кадр не успел. Пока эта '
-              'панель открыта, её собственные обновления тоже попадают в '
-              'цифры — смотрите их до открытия панели, а «Сброс» очищает окно.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: cs.onSurfaceVariant,
-                height: 1.35,
+            TiltLabel(
+              child: Text(
+                'Счётчик считает всё время, пока приложение открыто, и по '
+                'кадрам подписывает экран, на котором кадр не успел. Пока эта '
+                'панель открыта, её собственные обновления тоже попадают в '
+                'цифры — смотрите их до открытия панели, а «Сброс» очищает окно.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                  height: 1.35,
+                ),
               ),
             ),
           ],
@@ -253,25 +273,31 @@ class _Big extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+          TiltLabel(
+            child: Text(
+              title,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            value,
-            style: theme.textTheme.displaySmall?.copyWith(
-              color: accent,
-              fontWeight: FontWeight.w600,
+          TiltLabel(
+            child: Text(
+              value,
+              style: theme.textTheme.displaySmall?.copyWith(
+                color: accent,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           const SizedBox(height: 2),
-          Text(
-            hint,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+          TiltLabel(
+            child: Text(
+              hint,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ],
@@ -307,15 +333,20 @@ class _Row extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          runSpacing: 4,
           children: [
-            Text(label, style: theme.textTheme.bodyMedium),
-            Text(
-              '${values.toStringAsFixed(1)} · p90 '
-              '${p90.toStringAsFixed(1)} · макс ${max.toStringAsFixed(1)} мс',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: cs.onSurfaceVariant,
+            TiltLabel(child: Text(label, style: theme.textTheme.bodyMedium)),
+            TiltLabel(
+              child: Text(
+                '${values.toStringAsFixed(1)} · p90 '
+                '${p90.toStringAsFixed(1)} · макс ${max.toStringAsFixed(1)} мс',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
               ),
             ),
           ],
@@ -351,19 +382,23 @@ class _Line extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Text(
-              label,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: cs.onSurfaceVariant,
+            child: TiltLabel(
+              child: Text(
+                label,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
               ),
             ),
           ),
           const SizedBox(width: 12),
           Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: theme.textTheme.bodySmall,
+            child: TiltLabel(
+              child: Text(
+                value,
+                textAlign: TextAlign.right,
+                style: theme.textTheme.bodySmall,
+              ),
             ),
           ),
         ],

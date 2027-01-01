@@ -544,8 +544,7 @@ class MainActivity : AudioServiceActivity() {
     // while Android scales the activity into Recents. Keep the image and
     // the activity in one composition on these devices.
     override fun getRenderMode(): io.flutter.embedding.android.RenderMode {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-            (Build.BRAND.equals("realme", true) || Build.MANUFACTURER.equals("realme", true))) {
+        if (Build.BRAND.equals("realme", true) || Build.MANUFACTURER.equals("realme", true)) {
             return io.flutter.embedding.android.RenderMode.texture
         }
         return super.getRenderMode()
@@ -553,7 +552,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onFlutterTextureViewCreated(view: io.flutter.embedding.android.FlutterTextureView) {
         super.onFlutterTextureViewCreated(view)
-        // On older devices expose the themed window until the texture has a frame.
+        // Expose the themed window until the texture has a frame.
         view.isOpaque = false
     }
 

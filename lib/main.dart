@@ -1329,6 +1329,7 @@ class AgyshaAppState extends State<AgyshaApp>
 
   final GlobalKey<DynamicColorBuilderState> _dynamicColorKey =
       GlobalKey<DynamicColorBuilderState>();
+  Object? _platformLight, _platformDark;
   ColorScheme? _lightDynamic;
   ColorScheme? _darkDynamic;
   Timer? _overlayCheckTimer;
@@ -2359,7 +2360,10 @@ class AgyshaAppState extends State<AgyshaApp>
       key: _dynamicColorKey,
       builder: (lightDynamic, darkDynamic) {
         // Preserve the last complete pair while the platform is resuming.
-        if (lightDynamic != null && darkDynamic != null) {
+        if (lightDynamic != null && darkDynamic != null &&
+            (lightDynamic != _platformLight || darkDynamic != _platformDark)) {
+          _platformLight = lightDynamic;
+          _platformDark = darkDynamic;
           _lightDynamic = _adaptDynamicScheme(lightDynamic);
           _darkDynamic = _adaptDynamicScheme(darkDynamic);
         }

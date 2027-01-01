@@ -1373,7 +1373,7 @@ String _adaCallRecordHeading(AiMessage message, BuildContext context) {
 
 /// The latest call's chat entry contains no transcript.
 class _AdaCallRecord extends StatefulWidget {
-  const _AdaCallRecord({super.key, required this.message});
+  const _AdaCallRecord({required this.message});
 
   final AiMessage message;
   @override

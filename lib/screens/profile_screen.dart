@@ -1727,10 +1727,11 @@ class _ProfileScreenState extends State<ProfileScreen>
           leading: const BackButtonTooltip(),
           centerTitle: true,
           actions: [
+            for (final (violet, label) in const [(true, 'Бесполезная Атараксия'), (false, 'AGYЛЁК для P2P')])
             Padding(
-              padding: const EdgeInsets.only(right: Spacing.sm),
+              padding: EdgeInsets.only(right: violet ? 0 : Spacing.sm),
               child: SmoothTooltip(
-                message: 'AGYЛЁК для P2P',
+                message: label,
                 waitDuration: const Duration(milliseconds: 520),
                 showDuration: const Duration(milliseconds: 2600),
                 child: Transform.scale(
@@ -1738,7 +1739,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                   transformHitTests: false,
                   filterQuality: FilterQuality.high,
                   child: PressScale(
-                  key: const ValueKey('profile_wallet_button'),
+                  key: ValueKey(violet ? 'profile_ataraxia_button' : 'profile_wallet_button'),
                   pressedScale: .86,
                   duration: const Duration(milliseconds: 460),
                   releaseDuration: const Duration(milliseconds: 780),
@@ -1752,14 +1753,14 @@ class _ProfileScreenState extends State<ProfileScreen>
                   keySurface: DecoratedBox(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(16),
-                      gradient: const LinearGradient(
+                      gradient: LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [Color(0x49ff8596), Color(0x22d83252), Color(0x32930f37)],
+                        colors: violet ? const [Color(0x729f83ff),Color(0x514f25cf),Color(0x58471392)] : const [Color(0x49ff8596), Color(0x22d83252), Color(0x32930f37)],
                       ),
-                      border: Border.all(color: const Color(0x50ff8f9e)),
-                      boxShadow: const [
-                        BoxShadow(color: Color(0x30a51e42), offset: Offset(0, 3), blurRadius: 7),
+                      border: Border.all(color: violet ? const Color(0x708e76ff) : const Color(0x50ff8f9e)),
+                      boxShadow: [
+                        BoxShadow(color: violet ? const Color(0x455b22bb) : const Color(0x30a51e42), offset: Offset(0, 3), blurRadius: 7),
                       ],
                     ),
                   ),
@@ -1771,13 +1772,14 @@ class _ProfileScreenState extends State<ProfileScreen>
                         radius: .94,
                         colors: [
                           Colors.white.withValues(alpha: .21 * strength),
-                          const Color(0xffef365a).withValues(alpha: .06 * strength),
+                          (violet ? const Color(0xff975aff) : const Color(0xffef365a)).withValues(alpha: .06 * strength),
                         ],
                       ),
                     ),
                   ),
                     child: IconButton(
                       onPressed: () {
+                        if (violet) return;
                         Navigator.of(context).push(
                           profileRoute<void>(const WalletScreen()),
                         );
@@ -1786,10 +1788,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                         fixedSize: const Size.square(46),
                         overlayColor: Colors.transparent,
                       ),
-                      icon: const Icon(
-                        Icons.account_balance_wallet_rounded,
+                      icon: Icon(
+                        violet ? Icons.blur_on_rounded : Icons.account_balance_wallet_rounded,
                         size: 24,
-                        semanticLabel: 'AGYЛЁК для P2P',
+                        semanticLabel: label,
                       ),
                     ),
                 ),

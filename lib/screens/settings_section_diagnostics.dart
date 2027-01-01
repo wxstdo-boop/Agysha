@@ -38,8 +38,9 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
               maxTiltAngle: 0.16,
               curve: Curves.easeInOutCubic,
               releaseCurve: Curves.easeInOutCubic,
-              duration: const Duration(milliseconds: 540),
-              releaseDuration: const Duration(milliseconds: 760),
+              smoothPressOverlay: true,
+              duration: const Duration(milliseconds: 820),
+              releaseDuration: const Duration(milliseconds: 1020),
               // Подкраска нажатия — своим слоем внутри того же скругления.
               pressOverlay: pressTintOverlay(
                 BorderRadius.circular(16),

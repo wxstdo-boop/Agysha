@@ -135,7 +135,9 @@ class _DecorClock {
     final step = paging ? _decorStep * (PerfPrefs.active ? 3 : 2) : _decorStep;
     if (elapsed - _lastWake < step) return;
     _lastWake = elapsed;
-    for (final t in List<_SleepyTicker>.of(_sleepers)) {
+    // Unmuting only schedules a future tick. No callbacks run until
+    // this pass finishes, so the set needs no per-frame copy.
+    for (final t in _sleepers) {
       if (t.muted) t.muted = false;
     }
   }

@@ -199,11 +199,12 @@ void main() {
     await tester.longPress(speed);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 700));
-    expect(find.text('Плавность'), findsOneWidget);
+    expect(find.text('Недостающая переменная'), findsOneWidget);
     expect(PerfPrefs.active, isFalse);
-    await tester.pump(const Duration(milliseconds: 550));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Плавность'), findsNothing);
+    expect(find.text('Недостающая переменная'), findsNothing);
     await tester.tap(target);
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump(const Duration(milliseconds: 200));

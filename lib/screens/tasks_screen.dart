@@ -734,14 +734,15 @@ class _TasksScreenState extends State<TasksScreen>
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 4,
                                 ),
-                                // Наклон под палец выключен намеренно:
-                                // тонкая обводка 2 px в 3D-наклоне
-                                // пересэмплируется каждый кадр и читается
-                                // как мерцание. Вдавливание остаётся.
                                 child: PressScale(
-                                  pressedScale: 0.96,
-                                  duration: const Duration(milliseconds: 400),
-                                  enableTilt: false,
+                                  pressedScale: .90,
+                                  softTilt: true,
+                                  maxTiltAngle: .19,
+                                  matchTiltTiming: true,
+                                  minTapProgress: .57,
+                                  completeTapTilt: true,
+                                  duration: const Duration(milliseconds: 300),
+                                  releaseDuration: const Duration(milliseconds: 490),
                                   child: CategoryPill(
                                     label: label,
                                     selected: selected,
