@@ -88,8 +88,8 @@ class _TasksScreenState extends State<TasksScreen>
   // percentage of its height. Tall rows and short rows share one motion.
   late final AnimationController _reveal = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 440),
-    reverseDuration: const Duration(milliseconds: 245),
+    duration: const Duration(milliseconds: 315),
+    reverseDuration: const Duration(milliseconds: 185),
     value: 1,
   );
   late final Animation<double> _categoryFade = Tween<double>(
@@ -1284,8 +1284,10 @@ class _TasksScreenState extends State<TasksScreen>
         // у будильников: без него 3D-отдача была видна «через раздел» —
         // на будильниках есть, а здесь карточка читалась плоской.
         enableTilt: true,
-        duration: const Duration(milliseconds: 240),
-        releaseDuration: const Duration(milliseconds: 340),
+        liquidCard: true,
+        matchTiltTiming: true,
+        duration: const Duration(milliseconds: 445),
+        releaseDuration: const Duration(milliseconds: 635),
         child: Builder(
           builder: (context) => Card(
             key: ValueKey(task.id),

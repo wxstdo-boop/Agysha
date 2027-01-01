@@ -224,14 +224,15 @@ class _MessageBubble extends StatelessWidget {
                   key: ValueKey('ada_body_${message.ts}'),
                   scrollAxis: Axis.vertical,
                   fixedLabel: true,
+                  matchTiltTiming: true,
                   pressedScale: message.text.length > 480 ? .992 : .972,
                   minTapProgress: .42,
                   softTilt: true,
                   maxTiltAngle: message.text.length > 480 ? .08 : .16,
-                  surfaceStretch: message.text.length > 480 ? .008 : .019,
+                  surfaceStretch: message.text.length > 480 ? .026 : .072,
                   curve: Curves.easeInOutSine,
-                  duration: const Duration(milliseconds: 170),
-                  releaseDuration: const Duration(milliseconds: 390),
+                  duration: const Duration(milliseconds: 420),
+                  releaseDuration: const Duration(milliseconds: 630),
                   keySurface: DecoratedBox(
                     decoration: _isReward
                         ? BoxDecoration(
@@ -321,6 +322,7 @@ class _MessageBubble extends StatelessWidget {
                           child: _isReward
                               ? SelectionContainer.disabled(
                                   child: TiltLabel(
+                                    stable: true,
                                     child: Text.rich(
                                       parseMarkdownSpans(
                                         message.displayText,
@@ -352,6 +354,7 @@ class _MessageBubble extends StatelessWidget {
                                   // A selectable paragraph can be sampled at rest. The
                                   // editable layer in SelectableText bypassed TiltLabel.
                                   child: TiltLabel(
+                                    stable: true,
                                     child: _MessageSelection(
                                       child: Text.rich(
                                         parseMarkdownSpans(

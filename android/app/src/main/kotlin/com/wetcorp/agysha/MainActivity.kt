@@ -209,8 +209,40 @@ class MainActivity : AudioServiceActivity() {
      */
     override fun onStart() {
         super.onStart()
+        if (isRealme && Build.VERSION.SDK_INT >= 34 && lastFlutterSurface != null) {
+            revealWhenRendered()
+        }
         walletGravity.visible(true)
         adaCallActivityVisible = true
+    }
+
+    // When Android has evicted the surface, exposing the empty buffer
+    // shows a black frame. Let the themed window show until Flutter draws.
+    // Never snapshot the previous screen (it may contain private data).
+    private var cancelReveal: (() -> Unit)? = null
+
+    private fun revealWhenRendered() {
+        cancelReveal?.invoke()
+        val renderer = flutterEngine?.renderer ?: return
+        if (renderer.isDisplayingFlutterUi) return
+        val view = findViewById<android.view.View>(
+            io.flutter.embedding.android.FlutterActivity.FLUTTER_VIEW_ID
+        ) ?: return
+        val previous = view.alpha
+        val timeout = Runnable { cancelReveal?.invoke() }
+        val listener = object : io.flutter.embedding.engine.renderer.FlutterUiDisplayListener {
+            override fun onFlutterUiDisplayed() { cancelReveal?.invoke() }
+            override fun onFlutterUiNoLongerDisplayed() = Unit
+        }
+        cancelReveal = {
+            cancelReveal = null
+            view.removeCallbacks(timeout)
+            renderer.removeIsDisplayingFlutterUiListener(listener)
+            view.alpha = previous
+        }
+        view.alpha = 0f
+        view.postDelayed(timeout, 250L)
+        renderer.addIsDisplayingFlutterUiListener(listener)
     }
 
     private var walletProtected = false
@@ -224,6 +256,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onStop() {
+        cancelReveal?.invoke()
         walletGravity.visible(false)
         adaCallActivityVisible = false
         // The embedding sets FlutterView to GONE on stop. Keep its layout

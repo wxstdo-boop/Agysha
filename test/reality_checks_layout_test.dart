@@ -140,6 +140,7 @@ void main() {
     final scroll = find.byKey(const ValueKey('rc_scroll'));
     final settings = find.byKey(const ValueKey('rc_per_day_card_press'));
     final empty = find.byKey(const ValueKey('rc_empty_state'));
+    expect(find.text('Попробуй дневник сновидений в профиле🍬'), findsOneWidget);
     final controller = tester.widget<CustomScrollView>(scroll).controller!;
     final scrollPosition = controller.position;
     final settingsElement = tester.element(settings);

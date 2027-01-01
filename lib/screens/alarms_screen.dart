@@ -767,8 +767,10 @@ class _AlarmsScreenState extends State<AlarmsScreen>
             // но текст и значки остаются чистыми (слой pressOverlay лежал
             // поверх содержимого и накрывал их красноватой плёнкой).
             // Мягкий мягкий разгон — фон набухает, а не вспыхивает.
-            duration: const Duration(milliseconds: 240),
-            releaseDuration: const Duration(milliseconds: 340),
+            liquidCard: true,
+            matchTiltTiming: true,
+            duration: const Duration(milliseconds: 445),
+            releaseDuration: const Duration(milliseconds: 635),
             // Тап ловим на ВСЕЙ карточке, а не только на правой колонке с
             // временем: раньше левая половина (ручка переноса, переключатель,
             // зазоры) не открывала будильник, и владелец читал это как

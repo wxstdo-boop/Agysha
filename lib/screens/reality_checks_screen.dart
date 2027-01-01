@@ -366,6 +366,29 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                     SliverToBoxAdapter(
                       child: _buildSettingsCard(context, theme),
                     ),
+                    SliverToBoxAdapter(
+                      child: Container(
+                        margin: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.onSurface.withValues(alpha: .055),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: theme.colorScheme.onSurface.withValues(alpha: .10)),
+                        ),
+                        child: Row(children: [
+                          Icon(Icons.nights_stay_outlined, size: 20,
+                            color: theme.colorScheme.onSurface.withValues(alpha: .62)),
+                          const SizedBox(width: 10),
+                          Expanded(child: TiltLabel(stable: true, child: Text(
+                            'Попробуй дневник сновидений в профиле🍬',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: theme.colorScheme.onSurface.withValues(alpha: .78),
+                            ),
+                          ))),
+                        ]),
+                      ),
+                    ),
                     TweenAnimationBuilder<double>(
                       duration: sectionEmptyMotionDuration(context),
                       curve: sectionEmptyMotionCurve,
@@ -459,18 +482,15 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                 // Раньше здесь был SmoothHover — уменьшение без 3D, и проверки
                 // заметно выбивались из остального приложения.
                 pressedScale: 0.96,
-                duration: const Duration(milliseconds: 280),
-                releaseDuration: const Duration(milliseconds: 460),
+                liquidCard: true,
+                matchTiltTiming: true,
+                duration: const Duration(milliseconds: 445),
+                releaseDuration: const Duration(milliseconds: 635),
                 curve: Curves.easeInOutSine,
                 smoothPressOverlay: true,
                 softTilt: true,
                 enableTilt: true,
                 maxTiltAngle: 0.26,
-                pressedOpacity: 0.94,
-                pressOverlay: pressGloss(
-                  BorderRadius.circular(20),
-                  strength: 0.10,
-                ),
                 child: Card(
                   key: ValueKey(check.id),
                   elevation: 0,
@@ -484,7 +504,8 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                     ),
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: Padding(
+                  child: PressTintBehind(
+                    radius: BorderRadius.circular(20),
                     padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
                     // Долгое зажатие карточки — редактирование (кнопка-
                     // карандаш справа убрана).
