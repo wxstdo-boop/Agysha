@@ -52,6 +52,7 @@ class TiltSurface extends Transform {
 class RenderTiltSurface extends RenderTransform {
   bool sharedPress;
   bool liquid;
+  Matrix4? _paintingPose;
   FilterQuality samplingQuality;
 
   RenderTiltSurface({
@@ -159,7 +160,15 @@ class RenderTiltSurface extends RenderTransform {
       needsCompositing,
       offset,
       pose,
-      (ctx, at) => ctx.paintChild(surface, at),
+      (ctx, at) {
+        // Use the local card transform, never the outer route or display scale.
+        if (liquid) _paintingPose = pose;
+        try {
+          ctx.paintChild(surface, at);
+        } finally {
+          _paintingPose = null;
+        }
+      },
       oldLayer: layer as TransformLayer?,
     );
   }
@@ -450,8 +459,9 @@ class _RenderTiltLabel extends RenderProxyBox {
     final dest = (offset - const Offset(pad, pad)) & (src.size / ratio);
     // Remove directional compression around the moving line centre.
     // The ink follows the card, retaining its angle and uniform scale.
-    if (_faces.any((face) => face.liquid)) {
-      final m = canvas.getTransform();
+    for (final face in _faces) {
+      final m = face._paintingPose?.storage;
+      if (m == null) continue;
       final a = m[0], b = m[1], c = m[4], d = m[5];
       final det = a*d - b*c;
       if (det > .0001 && m[3] == 0 && m[7] == 0 &&

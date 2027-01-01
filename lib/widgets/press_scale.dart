@@ -896,7 +896,7 @@ class _PressScaleState extends State<PressScale> {
       animation: _paintsTint ? _tintedFrames : _pressFrames,
       builder: (context, child) {
         final v = _pressAnim.value * _swipeAnim.value;
-        final s = 1.0 + (widget.pressedScale - 1.0) * v * (widget.liquidCard ? .82 : 1);
+        final s = 1.0 + (widget.pressedScale - 1.0) * v * (widget.liquidCard ? 1.05 : 1);
         // Подложка — своим каналом (см. [_tintCtrl]) и тоже гаснет вместе
         // со свайпом: у всех карточек она проявляется и растворяется
         // одинаково мягко, независимо от их скорости вдавливания.
@@ -1109,7 +1109,11 @@ class _PressScaleState extends State<PressScale> {
           final pull = (edge + depth * .35) * swell;
           matrix.translateByDouble(currentTilt.dx * pull * 96,
               currentTilt.dy * pull * 72, 0, 1);
-          applyPressStretch(matrix, currentTilt, pull);
+          // A centre press sinks first. Pull increases progressively as
+          // the finger approaches the rim, leaving a clear centre depression.
+          final reach = currentTilt.distance.clamp(0.0, 1.0);
+          final edgeWeight = reach * reach * (3 - 2 * reach);
+          applyPressStretch(matrix, currentTilt, pull * (.12 + .88 * edgeWeight));
         }
         if (tiltActive) {
           matrix.multiply(tiltMatrix);
