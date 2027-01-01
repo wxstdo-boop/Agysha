@@ -381,7 +381,8 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
             // A reversal never starts a second animation or resets the pose.
             final pull = MotionPrefs.shouldReduceMotion || MediaQuery.disableAnimationsOf(context)
                 ? 0.0
-                : .023 * Curves.easeInOutSine.transform((p / .32).clamp(0.0, 1.0));
+                 : .023 * Curves.easeInOutSine.transform((p / .32).clamp(0.0, 1.0)) *
+                    Curves.easeInOutSine.transform(((1 - p) / .32).clamp(0.0, 1.0));
             return SwipeToDeleteScope(
               isSwiping: p > 0.002,
               child: GestureDetector(
@@ -413,7 +414,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
                               opacity: _collapsing
                                   ? (1 - _resizeT.value).clamp(0.0, 1.0)
                                   : Curves.easeOutSine.transform((p / .06).clamp(0.0,1.0)),
-                              child: _buildBackground(context, p),
+                              child: _buildBackground(context, p, pull),
                             ),
                     ),
                     // Свой слой: при драге меняется только смещение
@@ -492,9 +493,13 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     );
   }
 
-  Widget _buildBackground(BuildContext context, double p) {
+  Widget _buildBackground(BuildContext context, double p, double pull) {
     final opacity = (0.40 + 0.60 * p).clamp(0.0, 1.0);
-    final revealed = (p.clamp(0.0, 1.0) * _cardWidth).clamp(0.0, _cardWidth);
+    // Scale about the outer centre moves the painted right edge by
+    // this amount. Keep the red action flush, including asymmetric insets.
+    final right = widget.inset.resolve(TextDirection.ltr).right;
+    final extension = pull * (_width / 2 - right);
+    final revealed = (p * _cardWidth - extension).clamp(0.0, _cardWidth);
     if (revealed < 0.5) return const SizedBox.shrink();
 
     // Красный фон удаления со скруглением по радиусу карточки,
