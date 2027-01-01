@@ -135,7 +135,7 @@ class PressScale extends StatefulWidget {
 
   /// Stretch of a message background when its label stays fixed.
   final double surfaceStretch;
-  /// Deform only keyboard glass, leaving the glyph on the rigid face.
+  /// Stretch the key or shortcut background independently of its glyph.
   final bool keyStretch;
 
   /// Give a scroll gesture priority over continuing to deform a pressed row.
@@ -939,6 +939,8 @@ class _PressScaleState extends State<PressScale> {
               fit: StackFit.expand,
               children: [
                 surface,
+                if (widget.keyStretch && widget.reflection != null)
+                  widget.reflection!(tintV, _tiltNotifier.value),
                 if (widget.pressOverlay != null)
                   widget.pressOverlay!(
                     context,
@@ -991,7 +993,7 @@ class _PressScaleState extends State<PressScale> {
         final currentTilt = _tiltNotifier.value;
         final tiltFade = _tiltFadeAnim.value;
         final reflection = widget.reflection;
-        if (reflection != null) {
+        if (reflection != null && !(widget.keyStretch && surface != null)) {
           content = Stack(
             fit: StackFit.passthrough,
             children: [
