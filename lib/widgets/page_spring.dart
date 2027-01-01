@@ -24,7 +24,7 @@ class _SectionLanding extends Simulation {
     final first = math.sqrt(math.min(distance, 1.0));
     final extra = (distance - 1).clamp(0.0, 3.0);
     duration = dock
-        ? .29 + .29 * first + .115 * extra
+        ? .24 + .255 * first + .09 * extra
         : .19 + .27 * first + .06 * extra;
     if (start == end) {
       duration = 0;

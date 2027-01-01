@@ -120,7 +120,10 @@ void main() {
       for (var i = 0; i < 27; i++) {
         await tester.pump(const Duration(milliseconds: 16));
       }
-      expect(tester.getRect(label), atRest);
+      final pressed = tester.getRect(label);
+      expect(pressed.width, closeTo(atRest.width, .0001));
+      expect(pressed.height, closeTo(atRest.height, .0001));
+      expect((pressed.center - atRest.center).distance, inExclusiveRange(.1, 4));
       final pose = matrix('press_scale_transform');
       expect(pose.entry(0, 0), lessThan(.98));
       expect(pose.entry(2, 0).abs(), greaterThan(.001));
@@ -128,6 +131,7 @@ void main() {
       await gesture.cancel();
       await frames(14);
       expect(matrix('press_scale_transform').isIdentity(), isTrue);
+      expect(tester.getRect(label), atRest);
     }
     await tester.longPress(find.byKey(const ValueKey('ada_body_3')));
     await frames(4);

@@ -11,6 +11,7 @@ class TiltSurface extends Transform {
     super.key,
     required super.transform,
     this.sharedPress = false,
+    this.liquid = false,
     this.samplingQuality = FilterQuality.medium,
     super.alignment = Alignment.center,
     super.transformHitTests,
@@ -18,6 +19,7 @@ class TiltSurface extends Transform {
   });
 
   final bool sharedPress;
+  final bool liquid;
   final FilterQuality samplingQuality;
 
   @override
@@ -27,6 +29,7 @@ class TiltSurface extends Transform {
   ) {
     super.updateRenderObject(context, renderObject);
     renderObject.sharedPress = sharedPress;
+    renderObject.liquid = liquid;
     if (renderObject.samplingQuality != samplingQuality) {
       renderObject.samplingQuality = samplingQuality;
       renderObject.markNeedsPaint();
@@ -38,6 +41,7 @@ class TiltSurface extends Transform {
       RenderTiltSurface(
         transform: transform,
         sharedPress: sharedPress,
+        liquid: liquid,
         samplingQuality: samplingQuality,
         alignment: alignment,
         textDirection: Directionality.maybeOf(context),
@@ -47,9 +51,11 @@ class TiltSurface extends Transform {
 
 class RenderTiltSurface extends RenderTransform {
   bool sharedPress;
+  bool liquid;
   FilterQuality samplingQuality;
 
   RenderTiltSurface({
+    this.liquid = false,
     this.sharedPress = false,
     this.samplingQuality = FilterQuality.medium,
     required super.transform,
@@ -442,6 +448,30 @@ class _RenderTiltLabel extends RenderProxyBox {
       image.height.toDouble(),
     );
     final dest = (offset - const Offset(pad, pad)) & (src.size / ratio);
+    // Remove directional compression around the moving line centre.
+    // The ink follows the card, retaining its angle and uniform scale.
+    if (_faces.any((face) => face.liquid)) {
+      final m = canvas.getTransform();
+      final a = m[0], b = m[1], c = m[4], d = m[5];
+      final det = a*d - b*c;
+      if (det > .0001 && m[3] == 0 && m[7] == 0 &&
+          ((a-d).abs() + (b+c).abs()) > .00001) {
+        final x = (a+d)*.5, y = (b-c)*.5;
+        final center = size.center(offset);
+        final correction = Matrix4.identity()
+          ..setEntry(0,0,(d*x-c*y)/det)
+          ..setEntry(0,1,(-d*y-c*x)/det)
+          ..setEntry(1,0,(a*y-b*x)/det)
+          ..setEntry(1,1,(a*x+b*y)/det);
+        canvas.save();
+        canvas.translate(center.dx, center.dy);
+        canvas.transform(correction.storage);
+        canvas.translate(-center.dx, -center.dy);
+        canvas.drawImageRect(image, src, dest, _glyphPaint..colorFilter = _tint);
+        canvas.restore();
+        return true;
+      }
+    }
     canvas.drawImageRect(image, src, dest, _glyphPaint..colorFilter = _tint);
     return true;
   }
