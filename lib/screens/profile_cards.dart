@@ -1417,6 +1417,7 @@ extension _ProfileCards on _ProfileScreenState {
   }) {
     final cs = theme.colorScheme;
     return PressScale(
+      liquidCard: true,
       pressedScale: 0.94,
       duration: const Duration(milliseconds: 145),
       releaseDuration: const Duration(milliseconds: 280),

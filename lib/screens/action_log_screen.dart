@@ -1,3 +1,4 @@
+import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -117,7 +118,7 @@ class ActionLogScreen extends StatelessWidget {
                     final entry = entries[index];
                     // Карточка на запись — та же форма, что у строк на экране
                     // проверок: время слева, текст и категория справа.
-                    return Card(
+                    return liquidPanel(Card(
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                       ),
@@ -174,7 +175,7 @@ class ActionLogScreen extends StatelessWidget {
                           ],
                         ),
                       ),
-                    );
+                    ));
                   },
                 ),
         );

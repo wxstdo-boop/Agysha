@@ -592,6 +592,7 @@ class _NutritionScreenState extends State<NutritionScreen>
     final macros = _service.todayMacros;
     final over = today > norm;
     return PressScale(
+      liquidCard: true,
       pressedScale: 0.96,
       // Ровно как у трендов: ни внешнего Padding, ни margin — отступ до
       // края экрана даёт общий ListView. Лишние бока читались как
@@ -1167,6 +1168,7 @@ class _NutritionScreenState extends State<NutritionScreen>
   /// «докрученным», чтобы не плодить тикеров на каждый день графика.
   Widget _trendsCard(ThemeData theme) {
     return PressScale(
+      liquidCard: true,
       pressedScale: .945,
       maxTiltAngle: .105,
       softTilt: true,
@@ -1609,6 +1611,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                         );
                       },
                       child: PressScale(
+                        liquidCard: true,
                         pressedScale: 0.977,
                         maxTiltAngle: .095,
                         duration: const Duration(milliseconds: 410),

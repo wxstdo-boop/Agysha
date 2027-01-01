@@ -1,3 +1,4 @@
+import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import '../utils/context_menu.dart';
 import '../utils/italic_controller.dart';
@@ -326,7 +327,7 @@ class _LogCard extends StatelessWidget {
       DebugLogLevel.error => (Icons.error_outline_rounded, colors.error),
     };
 
-    return Card(
+    return liquidPanel(Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Theme(
         data: theme.copyWith(dividerColor: Colors.transparent),
@@ -364,6 +365,6 @@ class _LogCard extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ));
   }
 }

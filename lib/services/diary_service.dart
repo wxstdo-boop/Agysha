@@ -50,6 +50,20 @@ class DiaryService extends ChangeNotifier {
     if (_entries.length >= maxEntries) throw StateError('Дневник заполнен');
   }
 
+  // Older entries may already have longer tags. Allow keeping or removing
+  // those tags without silently truncating the user's journal.
+  void _validateTags(List<String> tags, [List<String> old = const []]) {
+    if (tags.length > DiaryEntry.maxTags &&
+        (tags.length > old.length || tags.any((tag) => !old.contains(tag)))) {
+      throw ArgumentError('На запись можно добавить до 15 тегов');
+    }
+    for (final tag in tags) {
+      if (tag.characters.length > DiaryEntry.maxTagLength && !old.contains(tag)) {
+        throw ArgumentError('Название тега длиннее 30 символов');
+      }
+    }
+  }
+
   void _validate(String title, String body) {
     if ((title.length > DiaryEntry.maxTitle &&
             title.characters.length > DiaryEntry.maxTitle) ||
@@ -217,6 +231,7 @@ class DiaryService extends ChangeNotifier {
       createdAt: now,
       updatedAt: now,
     );
+    _validateTags(entry.tags);
     _entries.add(entry);
     notifyListeners();
     await _save();
@@ -228,6 +243,7 @@ class DiaryService extends ChangeNotifier {
     final idx = _entries.indexWhere((e) => e.id == updated.id);
     if (idx == -1) return;
     _validate(updated.title, updated.body);
+    _validateTags(updated.tags, _entries[idx].tags);
     _entries[idx] = updated.copyWith(updatedAt: DateTime.now());
     notifyListeners();
     await _save();

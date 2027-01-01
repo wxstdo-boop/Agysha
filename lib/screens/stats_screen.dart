@@ -373,6 +373,7 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
     // Отдача «вдавливанием»: под пальцем карточка мягко уменьшается и так же
     // возвращается — карточки статистики отзываются на нажатие, как везде.
     return PressScale(
+      liquidCard: true,
       pressedScale: 0.975,
       duration: const Duration(milliseconds: 220),
       releaseDuration: const Duration(milliseconds: 320),
@@ -439,6 +440,7 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
     final pct = total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0;
     return RepaintBoundary(
       child: PressScale(
+        liquidCard: true,
         pressedScale: 0.975,
         duration: const Duration(milliseconds: 220),
         releaseDuration: const Duration(milliseconds: 320),
@@ -667,6 +669,7 @@ class _MonthChart extends StatelessWidget {
     final totalTask = days.fold(0, (a, b) => a + b.tasks);
 
     return PressScale(
+      liquidCard: true,
       pressedScale: 0.975,
       duration: const Duration(milliseconds: 220),
       releaseDuration: const Duration(milliseconds: 320),

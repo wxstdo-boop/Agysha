@@ -236,6 +236,7 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
     ].where((s) => s.isNotEmpty).join(', ');
 
     return PressScale(
+      liquidCard: true,
       // «Отдача» карточки при зажатии: медленное и очень плавное уменьшение,
       // маленькое по величине — карточка мягко «уходит» под палец и так же
       // неспешно возвращается. Быстрый щелчок здесь читался бы дёшево.

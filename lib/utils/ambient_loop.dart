@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/scheduler.dart';
 
-import 'perf_prefs.dart';
 
 /// Сколько раз декоративные циклы проснулись за всё время работы.
 ///
@@ -132,8 +131,9 @@ class _DecorClock {
     final paging =
         !elapsedSinceMotion.isNegative &&
         elapsedSinceMotion.inMilliseconds < 90;
-    final step = paging ? _decorStep * (PerfPrefs.active ? 3 : 2) : _decorStep;
-    if (elapsed - _lastWake < step) return;
+    // Retain already painted scenery while the section rail is moving.
+    // Page motion and input animations have separate, uncapped tickers.
+    if (paging || elapsed - _lastWake < _decorStep) return;
     _lastWake = elapsed;
     // Unmuting only schedules a future tick. No callbacks run until
     // this pass finishes, so the set needs no per-frame copy.
@@ -296,9 +296,7 @@ void markPageMotion() {
 }
 
 /// Листание списка поверх живого фона: декор полностью молчит, пока
-/// прокрутка идёт, и просыпается через 90 мс после её конца. Обычный
-/// [markPageMotion] лишь разрежает фон (20–30 Гц), а для сетки значков
-/// даже такой шаг — лишняя перерисовка всего фона в кадре скролла.
+/// прокрутка идёт, и просыпается через 90 мс после её конца.
 void markScrollMotion() {
   _lastScrollMotion = SchedulerBinding.instance.currentSystemFrameTimeStamp;
 }

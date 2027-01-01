@@ -7,6 +7,23 @@ import 'package:agysha/services/diary_service.dart';
 
 void main() {
   group('DiaryService', () {
+    test('15 tags, 30 graphemes per tag, including joined emoji', () async {
+      final service = DiaryService.inMemory();
+      final tags = ['👩‍🚀' * 30, for (var i = 1; i < 15; i++) 'tag$i'];
+      final entry = await service.addEntry(
+        title: 'Сон', body: '', tags: tags, mood: DiaryMood.calm,
+      );
+      await expectLater(
+        service.updateEntry(entry.copyWith(tags: [...tags, 'лишний'])),
+        throwsArgumentError,
+      );
+      await expectLater(
+        service.addEntry(title: 'x', body: '', tags: ['ю' * 31], mood: DiaryMood.calm),
+        throwsArgumentError,
+      );
+      expect(service.entries.single.tags, tags);
+      service.dispose();
+    });
     test(
       'limits allow 80,000 entries and the longest permitted text',
       () async {

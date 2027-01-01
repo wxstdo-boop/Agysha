@@ -39,6 +39,7 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
     Clip? clipBehavior,
   }) {
     return PressScale(
+      liquidCard: true,
       pressedScale: 0.99,
       enableTilt: true,
       maxTiltAngle: 0.12,

@@ -1,3 +1,4 @@
+import '../widgets/press_scale.dart';
 import '../utils/page_transitions.dart';
 import '../widgets/tilt_surface.dart';
 import 'package:material_ui/material_ui.dart';
@@ -274,7 +275,7 @@ class _DebugChecksScreenState extends State<DebugChecksScreen> {
           // столбиком, чтобы экран читался симметрично. Список результатов
           // ниже идёт слева направо, как и строки списков в остальном
           // приложении.
-          Card(
+          liquidPanel(Card(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
             ),
@@ -345,11 +346,11 @@ class _DebugChecksScreenState extends State<DebugChecksScreen> {
                 ],
               ),
             ),
-          ),
+          )),
           const SizedBox(height: 12),
           // Ещё функции отладкаа: забрать отчёт, проверить шторку живьём,
           // посмотреть журнал — всё в одном ряду под сводкой.
-          Card(
+          liquidPanel(Card(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
             ),
@@ -484,7 +485,7 @@ class _DebugChecksScreenState extends State<DebugChecksScreen> {
                 ],
               ),
             ),
-          ),
+          )),
           const SizedBox(height: 12),
           ..._results.map((result) => _DebugCheckRow(result: result)),
         ],
@@ -509,7 +510,7 @@ class _DebugCheckRow extends StatelessWidget {
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
-      child: Card(
+      child: liquidPanel(Card(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         child: ListTile(
           dense: true,
@@ -530,7 +531,7 @@ class _DebugCheckRow extends StatelessWidget {
                   ),
                 ),
         ),
-      ),
+      )),
     );
   }
 }

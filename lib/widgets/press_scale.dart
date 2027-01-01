@@ -135,6 +135,8 @@ class PressScale extends StatefulWidget {
 
   /// Stretch of a message background when its label stays fixed.
   final double surfaceStretch;
+  /// Deform only keyboard glass, leaving the glyph on the rigid face.
+  final bool keyStretch;
 
   /// Give a scroll gesture priority over continuing to deform a pressed row.
   final Axis? scrollAxis;
@@ -226,6 +228,7 @@ class PressScale extends StatefulWidget {
     this.fixedLabel = false,
     this.completeTapTilt = false,
     this.surfaceStretch = .245,
+    this.keyStretch = false,
     this.scrollAxis,
     this.pressDelay = Duration.zero,
     this.samplingQuality = FilterQuality.high,
@@ -883,7 +886,7 @@ class _PressScaleState extends State<PressScale> {
       animation: _paintsTint ? _tintedFrames : _pressFrames,
       builder: (context, child) {
         final v = _pressAnim.value * _swipeAnim.value;
-        final s = 1.0 + (widget.pressedScale - 1.0) * v;
+        final s = 1.0 + (widget.pressedScale - 1.0) * v * (widget.liquidCard ? .68 : 1);
         // Подложка — своим каналом (см. [_tintCtrl]) и тоже гаснет вместе
         // со свайпом: у всех карточек она проявляется и растворяется
         // одинаково мягко, независимо от их скорости вдавливания.
@@ -918,8 +921,14 @@ class _PressScaleState extends State<PressScale> {
               final direction = _tiltNotifier.value;
               final amount = widget.surfaceStretch * v;
               // Pull toward the contact without cancelling the depression.
-              glass.setTranslationRaw(direction.dx * 3 * v, direction.dy * 2 * v, 0);
-              applyPressStretch(glass, direction, amount * .42);
+              final pull = 1 + .38 * math.sin(math.pi * v);
+              glass.setTranslationRaw(direction.dx * 5 * v * pull, direction.dy * 3 * v * pull, 0);
+              applyPressStretch(glass, direction, amount * .54 * pull);
+            } else if (widget.keyStretch) {
+              // A centre press bulges along the horizontal axis too.
+              final bulge = v * (.44 + .34 * math.sin(math.pi * v)) * widget.surfaceStretch;
+              glass.scaleByDouble(1 + bulge * .48, 1 - bulge * .19, 1, 1);
+              applyPressStretch(glass, _tiltNotifier.value, bulge * .65);
             }
           }
           final plate = Transform(
@@ -1014,7 +1023,7 @@ class _PressScaleState extends State<PressScale> {
           tiltMatrix = Matrix4.identity();
           // Угол зависит ТОЛЬКО от силы наклона (tiltFade), а не от прогресса
           // нажатия: свайп гасит нажатие мгновенно, но наклон уходит плавно.
-          final angle = widget.maxTiltAngle * tiltFade * (widget.liquidCard ? .85 : 1);
+          final angle = widget.maxTiltAngle * tiltFade * (widget.liquidCard ? .65 : 1);
           final tiltX = -currentTilt.dy * angle;
           final tiltY = widget.tiltDepthOnly ? 0.0 : currentTilt.dx * angle;
           if (surface != null) {
@@ -1083,7 +1092,12 @@ class _PressScaleState extends State<PressScale> {
           // spring-filtered contact point keeps the stretch continuous.
           final swell = 1 + .54 * math.sin(math.pi * v);
           final edge = ((1 - s) * .52 + .019 * v).clamp(0.0, .057) * tiltFade;
-          applyPressStretch(matrix, currentTilt, ((edge + depth * .75) * swell).clamp(0.0, .082));
+          // Let displacement carry most of the pull. A large anisotropic
+          // scale squeezed paragraphs and strokes along the opposite axis.
+          final pull = (edge + depth * .75) * swell;
+          matrix.translateByDouble(currentTilt.dx * pull * 99,
+              currentTilt.dy * pull * 67, 0, 1);
+          applyPressStretch(matrix, currentTilt, (pull * .30).clamp(0.0, .018));
         }
         if (tiltActive) {
           matrix.multiply(tiltMatrix);
@@ -1347,3 +1361,17 @@ class PressTintBehind extends StatelessWidget {
     return body;
   }
 }
+
+/// Press feedback for an entire information panel, not its action buttons.
+Widget liquidPanel(Widget child) => PressScale(
+  liquidCard: true,
+  deferToChildPress: true,
+  scrollAxis: Axis.vertical,
+  softTilt: true,
+  pressedScale: .967,
+  maxTiltAngle: .13,
+  curve: Curves.easeInOutSine,
+  duration: const Duration(milliseconds: 310),
+  releaseDuration: const Duration(milliseconds: 520),
+  child: child,
+);

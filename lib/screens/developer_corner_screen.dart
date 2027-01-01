@@ -50,6 +50,7 @@ Widget devWavyTile(
   // Тактильный 3D-наклон и плавная отдача уменьшения всей карточки целиком.
   return RepaintBoundary(
     child: PressScale(
+      liquidCard: true,
       pressedScale: 0.985,
       enableTilt: true,
       duration: const Duration(milliseconds: 140),
