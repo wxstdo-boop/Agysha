@@ -1609,7 +1609,11 @@ class _NutritionScreenState extends State<NutritionScreen>
                         );
                       },
                       child: PressScale(
-                        pressedScale: 0.963,
+                        pressedScale: 0.977,
+                        maxTiltAngle: .095,
+                        duration: const Duration(milliseconds: 410),
+                        releaseDuration: const Duration(milliseconds: 540),
+                        matchTiltTiming: true,
                         softTilt: true,
                         curve: Curves.easeInOutSine,
                         child: Card(
@@ -1622,7 +1626,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                             borderRadius: BorderRadius.circular(20),
                             side: BorderSide(
                               color: accent.withValues(alpha: 0.3),
-                              width: 1,
+                              width: 1.45,
                             ),
                           ),
                           clipBehavior: Clip.antiAlias,
@@ -1645,7 +1649,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                             title: Row(
                               children: [
                                 Expanded(
-                                  child: TiltLabel(
+                                  child: TiltLabel(stable: true, doubleSample: true,
                                     child: Text(
                                       meal.name.isEmpty
                                           ? Translations.t(
@@ -1697,7 +1701,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                                 ),
                               ],
                             ),
-                            subtitle: TiltLabel(child: Text(subtitle)),
+                            subtitle: TiltLabel(stable: true, doubleSample: true,child: Text(subtitle)),
                             trailing: Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
@@ -1707,7 +1711,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                                 color: accent.withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(20),
                               ),
-                              child: TiltLabel(
+                              child: TiltLabel(stable: true, doubleSample: true,
                                 child: Text(
                                   meal.isWaterOnly
                                       ? '$water ${Translations.t('mlShort', context, 'мл')}'

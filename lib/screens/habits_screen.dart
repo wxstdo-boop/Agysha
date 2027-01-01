@@ -1367,8 +1367,8 @@ class _HabitsScreenState extends State<HabitsScreen>
         enableTilt: true,
         liquidCard: true,
         matchTiltTiming: true,
-        duration: const Duration(milliseconds: 445),
-        releaseDuration: const Duration(milliseconds: 635),
+        duration: const Duration(milliseconds: 550),
+        releaseDuration: const Duration(milliseconds: 765),
         child: Card(
           key: ValueKey('card_${habit.id}'),
           elevation: 0,

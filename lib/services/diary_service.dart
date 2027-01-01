@@ -19,6 +19,27 @@ class DiaryService extends ChangeNotifier {
   }
 
   final bool _memoryOnly;
+  static const maxEntries = 80000;
+  List<DiaryEntry>? _sorted;
+
+  @override
+  void notifyListeners() {
+    _sorted = null;
+    super.notifyListeners();
+  }
+
+  void _checkSpace() {
+    if (_entries.length >= maxEntries) throw StateError('Дневник заполнен');
+  }
+
+  void _validate(String title, String body) {
+    if ((title.length > DiaryEntry.maxTitle &&
+            title.characters.length > DiaryEntry.maxTitle) ||
+        (body.length > DiaryEntry.maxBody &&
+            body.characters.length > DiaryEntry.maxBody)) {
+      throw ArgumentError('Запись слишком длинная');
+    }
+  }
 
   static const _key = 'diary_data';
   List<DiaryEntry> _entries = [];
@@ -31,12 +52,13 @@ class DiaryService extends ChangeNotifier {
 
   /// Записи в порядке отображения: закреплённые сверху, далее по новизне.
   List<DiaryEntry> get entries {
+    if (_sorted != null) return _sorted!;
     final copy = List<DiaryEntry>.from(_entries)
       ..sort((a, b) {
         if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
         return b.createdAt.compareTo(a.createdAt);
       });
-    return List.unmodifiable(copy);
+    return _sorted = List<DiaryEntry>.unmodifiable(copy);
   }
 
   int get totalCount => _entries.length;
@@ -152,6 +174,7 @@ class DiaryService extends ChangeNotifier {
   }
 
   Future<DiaryEntry> addEntry({
+    DiaryKind kind = DiaryKind.life,
     required String title,
     required String body,
     required DiaryMood mood,
@@ -160,7 +183,10 @@ class DiaryService extends ChangeNotifier {
   }) async {
     if (!_loaded) await load();
     final now = DateTime.now();
+    _checkSpace();
+    _validate(title, body);
     final entry = DiaryEntry(
+      kind: kind,
       id: _nextId(),
       title: title.trim(),
       body: body.trimRight(),
@@ -182,6 +208,7 @@ class DiaryService extends ChangeNotifier {
     if (!_loaded) await load();
     final idx = _entries.indexWhere((e) => e.id == updated.id);
     if (idx == -1) return;
+    _validate(updated.title, updated.body);
     _entries[idx] = updated.copyWith(updatedAt: DateTime.now());
     notifyListeners();
     await _save();
@@ -210,6 +237,7 @@ class DiaryService extends ChangeNotifier {
   Future<void> restoreEntry(DiaryEntry entry) async {
     if (!_loaded) await load();
     if (_entries.any((e) => e.id == entry.id)) return;
+    _checkSpace();
     _entries.add(entry);
     notifyListeners();
     await _save();

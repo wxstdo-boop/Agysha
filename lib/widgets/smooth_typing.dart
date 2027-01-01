@@ -96,6 +96,8 @@ class SmoothTyping extends StatefulWidget {
 
   /// Выключить эффект (например, для полей-паролей со «звёздочками»).
   final bool enabled;
+  // Guard large pastes before the parent switches to native text.
+  final int? glyphLimit;
 
   /// Цвет каретки. По умолчанию — `primary` темы (как у [TextField]). Здесь,
   /// а не в `TextField.cursorColor`, потому что именно тут каретка получает
@@ -111,6 +113,7 @@ class SmoothTyping extends StatefulWidget {
   const SmoothTyping({
     super.key,
     required this.controller,
+    this.glyphLimit,
     required this.builder,
     this.style,
     this.color,
@@ -368,7 +371,7 @@ class _SmoothTypingState extends State<SmoothTyping>
   /// только реально изменившуюся середину.
   void _rebuild({required bool animate}) {
     // Caret-only fields (PINs, keys) keep glyphs exclusively in EditableText.
-    if (!widget.enabled) {
+    if (!widget.enabled || (widget.glyphLimit != null && widget.controller.text.length > widget.glyphLimit!)) {
       _glyphs.clear();
       _ghosts.clear();
       _boxedText = '';
