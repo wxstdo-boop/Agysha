@@ -917,8 +917,9 @@ class _PressScaleState extends State<PressScale> {
               // paragraph and selection handles outside its transform.
               final direction = _tiltNotifier.value;
               final amount = widget.surfaceStretch * v;
-              glass.scaleByDouble(1 + amount * .64, 1 + amount * .85, 1, 1);
-              applyPressStretch(glass, direction, amount * .72);
+              // Pull toward the contact without cancelling the depression.
+              glass.setTranslationRaw(direction.dx * 3 * v, direction.dy * 2 * v, 0);
+              applyPressStretch(glass, direction, amount * .42);
             }
           }
           final plate = Transform(

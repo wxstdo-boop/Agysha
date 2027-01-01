@@ -156,7 +156,7 @@ void main() {
       '$base/kotlin/com/wetcorp/agysha/MainActivity.kt',
     ).readAsStringSync();
     // The activity must not change window colors on first paint. A local
-    // renderer listener can restore the view's alpha after surface loss.
+    // renderer listener may briefly gate drawing after surface loss.
     expect(activity, isNot(matches(RegExp(
       r'^    override fun onFlutterUiDisplayed\(\)',
       multiLine: true,
@@ -165,9 +165,11 @@ void main() {
         .split('private var walletProtected').first;
     expect(reveal, isNot(contains('setBackgroundDrawable')));
     expect(reveal, contains('if (renderer.isDisplayingFlutterUi) return'));
-    expect(reveal, contains('view.alpha = previous'));
+    expect(reveal, isNot(contains('view.alpha =')));
+    expect(reveal, contains('observer.addOnPreDrawListener(gate)'));
+    expect(reveal, contains('observer.removeOnPreDrawListener(gate)'));
     expect(reveal, contains('renderer.removeIsDisplayingFlutterUiListener(listener)'));
-    expect(reveal, contains('view.postDelayed(timeout, 250L)'));
+    expect(reveal, contains('view.postDelayed(timeout, 100L)'));
     expect(activity, isNot(contains('darkKeyboardUnderlay')));
     expect(activity, contains('SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT'));
     expect(activity, contains('window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(color))'));

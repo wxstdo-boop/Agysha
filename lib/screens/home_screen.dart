@@ -763,6 +763,46 @@ class _HomeScreenState extends State<HomeScreen>
     _pageSpring.to(index.toDouble(), maxPage: (_pagesCount - 1).toDouble());
   }
 
+  late final _sectionPages = <Widget>[
+    _PageTickerGate(
+      index: 0,
+      page: _railPage,
+      child: RepaintBoundary(
+        child: AlarmsScreen(scrollOffset: sectionScrollOffset, pillIndex: 0),
+      ),
+    ),
+    _PageTickerGate(
+      index: 1,
+      page: _railPage,
+      child: RepaintBoundary(
+        child: HabitsScreen(scrollOffset: sectionScrollOffset, pillIndex: 1),
+      ),
+    ),
+    _PageTickerGate(
+      index: 2,
+      page: _railPage,
+      child: RepaintBoundary(
+        child: TasksScreen(scrollOffset: sectionScrollOffset, pillIndex: 2),
+      ),
+    ),
+      _PageTickerGate(
+        index: 3,
+        page: _railPage,
+        child: RepaintBoundary(
+          // Тот же вход, что у привычек/задач/будильников: без
+          // отдельного слайда поверх общей карусели. Свой _SectionReveal
+          // делал проверки единственным разделом с «двойным» движением
+          // (слайд PageView + собственный подъём содержимого).
+          child: RealityChecksScreen(
+            scrollOffset: sectionScrollOffset,
+            pillIndex: 3,
+          ),
+        ),
+      ),
+  ];
+
+  late final _basePages = _sectionPages.take(3).toList(growable: false);
+
   @override
   Widget build(BuildContext context) {
     final rcSvc = RealityCheckService();
@@ -798,45 +838,7 @@ class _HomeScreenState extends State<HomeScreen>
       });
     }
 
-    final screens = <Widget>[
-      _PageTickerGate(
-        index: 0,
-        page: _railPage,
-        child: RepaintBoundary(
-          child: AlarmsScreen(scrollOffset: sectionScrollOffset, pillIndex: 0),
-        ),
-      ),
-      _PageTickerGate(
-        index: 1,
-        page: _railPage,
-        child: RepaintBoundary(
-          child: HabitsScreen(scrollOffset: sectionScrollOffset, pillIndex: 1),
-        ),
-      ),
-      _PageTickerGate(
-        index: 2,
-        page: _railPage,
-        child: RepaintBoundary(
-          child: TasksScreen(scrollOffset: sectionScrollOffset, pillIndex: 2),
-        ),
-      ),
-      if (rcOn || sectionRcLeaving.value)
-        _PageTickerGate(
-          index: 3,
-          page: _railPage,
-          child: RepaintBoundary(
-            // Тот же вход, что у привычек/задач/будильников: без
-            // отдельного слайда поверх общей карусели. Свой _SectionReveal
-            // делал проверки единственным разделом с «двойным» движением
-            // (слайд PageView + собственный подъём содержимого).
-            child: RealityChecksScreen(
-              scrollOffset: sectionScrollOffset,
-              pillIndex: 3,
-            ),
-          ),
-        ),
-    ];
-
+    final screens = rcTab ? _sectionPages : _basePages;
     _pagesCount = screens.length;
     // Таблетка обязана знать РОВНО столько разделов, сколько страниц. Если
     // состав поменялся мимо `_publishSectionCount`, в отладочной сборке
@@ -1205,7 +1207,10 @@ class _PageTickerGate extends StatefulWidget {
 
 class _PageTickerGateState extends State<_PageTickerGate> {
   Timer? _sleep;
-  bool get _inView => (widget.page.value - widget.index).abs() < .9999;
+  Timer? _wake;
+  // Pages crossed on a long jump stay mounted with their last frame.
+  // Wake only the destination rather than every intermediate ticker tree.
+  bool get _inView => (widget.page.value - widget.index).abs() < .085;
   late bool _enabled = _inView;
 
   @override
@@ -1218,6 +1223,10 @@ class _PageTickerGateState extends State<_PageTickerGate> {
   void _sync() {
     // Scrubbing repeatedly crosses page boundaries. Keep the existing
     // ticker tree until commit instead of waking each page on every pass.
+    if (!_inView || sectionDragPage.value != null) {
+      _wake?.cancel();
+      _wake = null;
+    }
     if (sectionDragPage.value != null) {
       _sleep?.cancel();
       _sleep = null;
@@ -1226,7 +1235,12 @@ class _PageTickerGateState extends State<_PageTickerGate> {
     if (_inView) {
       _sleep?.cancel();
       _sleep = null;
-      if (!_enabled) setState(() => _enabled = true);
+      if (!_enabled) {
+        _wake ??= Timer(const Duration(milliseconds: 32), () {
+          _wake = null;
+          if (mounted && _inView) setState(() => _enabled = true);
+        });
+      }
     } else if (_enabled) {
       // Defer inherited TickerMode notifications past the landing frame.
       _sleep ??= Timer(const Duration(milliseconds: 160), () {
@@ -1239,6 +1253,7 @@ class _PageTickerGateState extends State<_PageTickerGate> {
   @override
   void dispose() {
     _sleep?.cancel();
+    _wake?.cancel();
     sectionDragPage.removeListener(_sync);
     widget.page.removeListener(_sync);
     super.dispose();

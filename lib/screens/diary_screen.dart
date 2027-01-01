@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart'
+    show RenderSliverMultiBoxAdaptor, SliverMultiBoxAdaptorParentData;
 
 import '../models/diary_entry.dart';
 import '../services/diary_service.dart';
@@ -27,15 +29,92 @@ class DiaryScreen extends StatefulWidget {
 class _DiaryScreenState extends State<DiaryScreen>
     with SingleTickerProviderStateMixin {
   late final DiaryService _diary;
-  late final AnimationController _glowCtrl;
   DiaryKind _kind = DiaryKind.life;
   DiaryKind _visible = DiaryKind.life;
   final _deleting = <String>{};
   int _switchId = 0;
   String? _inserting;
   int _count = 0;
+  final _listKey = GlobalKey();
+  late final _pin = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 510),
+    value: 1,
+  );
+  final Map<String, double> _offsets = {};
+  final _drag = ValueNotifier<double>(0);
+  double _distance = 0;
+
+  void _toggle(DiaryEntry entry, List<DiaryEntry> entries) {
+    if (_deleting.contains(entry.id)) return;
+    Haptics.select();
+    final sliver =
+        _listKey.currentContext?.findRenderObject()
+            as RenderSliverMultiBoxAdaptor?;
+    final heights = <String, double>{};
+    if (sliver != null) {
+      for (
+        var child = sliver.firstChild;
+        child != null;
+        child = sliver.childAfter(child)
+      ) {
+        final idx = (child.parentData as SliverMultiBoxAdaptorParentData).index;
+        if (idx != null && idx < entries.length && child.hasSize) {
+          heights[entries[idx].id] = child.size.height;
+        }
+      }
+    }
+    final index = entries.indexWhere((e) => e.id == entry.id);
+    // The service orders by pin, then creation time. Move only the
+    // crossed rows, keeping each visible row's measured height.
+    final target = entries
+        .where(
+          (e) =>
+              e.id != entry.id &&
+              (e.pinned == entry.pinned
+                  ? e.pinned
+                  : e.createdAt.isAfter(entry.createdAt)),
+        )
+        .length;
+    final remaining = 1 - Curves.easeInOutSine.transform(_pin.value);
+    final h = heights[entry.id] ?? 0;
+    final shifts = <String, double>{};
+    double delta = 0;
+    for (final pair in entries.asMap().entries) {
+      final i = pair.key;
+      final id = pair.value.id;
+      if (!heights.containsKey(id)) continue;
+      final move = i >= target && i < index
+          ? -h
+          : i > index && i <= target
+          ? h
+          : 0.0;
+      if (move != 0) delta -= move.sign * heights[id]!;
+      shifts[id] = move + (_offsets[id] ?? 0) * remaining;
+    }
+    shifts[entry.id] = (shifts[entry.id] ?? 0) + delta;
+    _offsets
+      ..clear()
+      ..addAll(shifts);
+    if (!MotionPrefs.shouldReduceMotion) _pin.forward(from: 0);
+    _diary.togglePin(entry.id);
+  }
+
+  void _endSwipe(double speed) {
+    final travel = _distance;
+    _distance = 0;
+    _drag.value = 0;
+    if (travel.abs() < 35 && speed.abs() < 360) return;
+    final direction = speed.abs() > 360 ? speed : travel;
+    final next = direction < 0 ? DiaryKind.dream : DiaryKind.life;
+    if (next != _kind) {
+      Haptics.select();
+      _switch(next);
+    }
+  }
 
   Future<void> _switch(DiaryKind kind) async {
+    _diary.selectKind(kind);
     final id = ++_switchId;
     setState(() => _kind = kind);
     if (!MotionPrefs.shouldReduceMotion) {
@@ -63,25 +142,11 @@ class _DiaryScreenState extends State<DiaryScreen>
   void initState() {
     super.initState();
     _diary = widget.service ?? DiaryService();
+    _kind = _visible = _diary.selectedKind;
     _count = _diary.totalCount;
     _diary.addListener(_onChanged);
     if (!_diary.isLoaded) {
       _diary.load();
-    }
-    _glowCtrl = AnimationController(
-      vsync: MotionPrefs.ambient(this),
-      duration: const Duration(milliseconds: 3600),
-    );
-    MotionPrefs.enabled.addListener(_syncGlow);
-    _syncGlow();
-  }
-
-  void _syncGlow() {
-    if (MotionPrefs.shouldReduceMotion) {
-      _glowCtrl.stop();
-      _glowCtrl.value = 0.5;
-    } else if (!_glowCtrl.isAnimating) {
-      _glowCtrl.repeat(reverse: true);
     }
   }
 
@@ -99,8 +164,8 @@ class _DiaryScreenState extends State<DiaryScreen>
 
   @override
   void dispose() {
-    MotionPrefs.enabled.removeListener(_syncGlow);
-    _glowCtrl.dispose();
+    _drag.dispose();
+    _pin.dispose();
     _diary.removeListener(_onChanged);
     super.dispose();
   }
@@ -111,6 +176,7 @@ class _DiaryScreenState extends State<DiaryScreen>
     final res = await showDiaryEditorSheet(context, kind: _kind);
     if (res is DiaryEditorSaved && mounted && _hasSpace()) {
       _switchId++;
+      _diary.selectKind(res.kind);
       _kind = _visible = res.kind;
       await _diary.addEntry(
         kind: res.kind,
@@ -136,6 +202,7 @@ class _DiaryScreenState extends State<DiaryScreen>
     final res = await showDiaryEditorSheet(context, initial: entry);
     if (res is DiaryEditorSaved) {
       _switchId++;
+      _diary.selectKind(res.kind);
       _kind = _visible = res.kind;
       await _diary.updateEntry(
         entry.copyWith(
@@ -155,7 +222,7 @@ class _DiaryScreenState extends State<DiaryScreen>
   Future<void> _deleteWithUndo(DiaryEntry entry) async {
     if (!mounted || !_deleting.add(entry.id)) return;
     setState(() {});
-    await Future<void>.delayed(const Duration(milliseconds: 360));
+    await Future<void>.delayed(const Duration(milliseconds: 485));
     final removed = await _diary.deleteEntry(entry.id);
     _deleting.remove(entry.id);
     if (removed == null || !mounted) return;
@@ -200,136 +267,178 @@ class _DiaryScreenState extends State<DiaryScreen>
             // Мягкая фиолетовая отсветка внутри экрана — парная к алой в кошельке.
             Positioned.fill(
               child: IgnorePointer(
-                child: AnimatedBuilder(
-                  animation: _glowCtrl,
-                  builder: (context, _) {
-                    final pulse = 0.85 + 0.15 * _glowCtrl.value;
-                    return Stack(
-                      children: [
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: RadialGradient(
-                              center: const Alignment(-0.75, -0.88),
-                              radius: 1.05,
-                              colors: [
-                                _violetCore.withValues(alpha: 0.16 * pulse),
-                                _violetDeep.withValues(alpha: 0.08 * pulse),
-                                Colors.transparent,
-                              ],
-                            ),
-                          ),
-                          child: const SizedBox.expand(),
-                        ),
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: RadialGradient(
-                              center: const Alignment(0.85, 0.78),
-                              radius: 0.95,
-                              colors: [
-                                const Color(
-                                  0xFF7B4DFF,
-                                ).withValues(alpha: 0.12 * pulse),
-                                Colors.transparent,
-                              ],
-                            ),
-                          ),
-                          child: const SizedBox.expand(),
-                        ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        _violetCore.withValues(alpha: .09),
+                        Colors.transparent,
+                        _violetDeep.withValues(alpha: .12),
                       ],
-                    );
-                  },
+                    ),
+                  ),
                 ),
               ),
             ),
-            CustomScrollView(
-              physics: const SteadyScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
+            GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onHorizontalDragStart: (_) => _distance = 0,
+              onHorizontalDragUpdate: (d) {
+                _distance += d.delta.dx;
+                _drag.value = (_distance * .13).clamp(-25.0, 25.0);
+              },
+              onHorizontalDragEnd: (d) => _endSwipe(d.primaryVelocity ?? 0),
+              onHorizontalDragCancel: () {
+                _distance = 0;
+                _drag.value = 0;
+              },
+              child: ValueListenableBuilder<double>(
+                valueListenable: _drag,
+                builder: (_, x, child) => TweenAnimationBuilder<double>(
+                  tween: Tween(end: x),
+                  duration: Duration(milliseconds: x == 0 ? 320 : 75),
+                  curve: Curves.easeOutCubic,
+                  child: child,
+                  builder: (_, t, content) =>
+                      Transform.translate(offset: Offset(t, 0), child: content),
+                ),
+                child: CustomScrollView(
+                  physics: const SteadyScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
+                  ),
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Spacing.md,
+                        Spacing.xs,
+                        Spacing.md,
+                        Spacing.md,
+                      ),
+                      sliver: SliverToBoxAdapter(
+                        child: Column(
+                          children: [
+                            _heroSummaryCard(theme),
+                            const SizedBox(height: Spacing.md),
+                            DiaryKinds(value: _kind, onChanged: _switch),
+                          ],
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: AnimatedSize(
+                        duration: const Duration(milliseconds: 475),
+                        curve: Curves.easeInOutSine,
+                        alignment: Alignment.topCenter,
+                        child:
+                            _diary.isLoaded &&
+                                entries.every((e) => _deleting.contains(e.id))
+                            ? Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: Spacing.md,
+                                ),
+                                child: TweenAnimationBuilder<double>(
+                                  tween: Tween(begin: 0, end: 1),
+                                  duration: const Duration(milliseconds: 450),
+                                  curve: Curves.easeInOutSine,
+                                  builder: (_, t, child) =>
+                                      Opacity(opacity: t, child: child),
+                                  child: _emptyState(theme),
+                                ),
+                              )
+                            : const SizedBox(width: double.infinity),
+                      ),
+                    ),
+                    SliverAnimatedOpacity(
+                      opacity: _visible == _kind ? 1 : 0,
+                      duration: Duration(
+                        milliseconds: _visible == _kind ? 310 : 155,
+                      ),
+                      curve: Curves.easeInOutSine,
+                      sliver: SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(
+                          Spacing.md,
+                          0,
+                          Spacing.md,
+                          96,
+                        ),
+                        sliver: !_diary.isLoaded
+                            ? const SliverToBoxAdapter(
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              )
+                            : SliverList.builder(
+                                key: _listKey,
+                                itemCount: entries.length,
+                                findChildIndexCallback: (key) {
+                                  if (key is! ValueKey<String>) return null;
+                                  final i = entries.indexWhere(
+                                    (e) => e.id == key.value,
+                                  );
+                                  return i < 0 ? null : i;
+                                },
+                                itemBuilder: (_, i) {
+                                  final entry = entries[i];
+                                  return TweenAnimationBuilder<double>(
+                                    key: ValueKey(entry.id),
+                                    duration: const Duration(milliseconds: 475),
+                                    curve: Curves.easeInOutSine,
+                                    tween: Tween(
+                                      begin: _inserting == entry.id ? 0.0 : 1.0,
+                                      end: _deleting.contains(entry.id)
+                                          ? 0.0
+                                          : 1.0,
+                                    ),
+                                    builder: (_, t, child) => ClipRect(
+                                      clipBehavior: t == 1
+                                          ? Clip.none
+                                          : Clip.hardEdge,
+                                      child: Align(
+                                        alignment: Alignment.topCenter,
+                                        heightFactor: t,
+                                        child: Opacity(
+                                          opacity: t,
+                                          child: child,
+                                        ),
+                                      ),
+                                    ),
+                                    child: AnimatedBuilder(
+                                      animation: _pin,
+                                      builder: (_, child) {
+                                        final t = Curves.easeInOutSine
+                                            .transform(_pin.value);
+                                        return Transform.translate(
+                                          offset: Offset(
+                                            0,
+                                            (_offsets[entry.id] ?? 0) * (1 - t),
+                                          ),
+                                          child: child,
+                                        );
+                                      },
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: Spacing.sm,
+                                        ),
+                                        child: _DiaryEntryCard(
+                                          entry: entry,
+                                          onTap: () => _editEntry(entry),
+                                          onTogglePin: () =>
+                                              _toggle(entry, entries),
+                                          onDelete: () =>
+                                              _deleteWithUndo(entry),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(
-                    Spacing.md,
-                    Spacing.xs,
-                    Spacing.md,
-                    Spacing.md,
-                  ),
-                  sliver: SliverToBoxAdapter(
-                    child: Column(
-                      children: [
-                        _heroSummaryCard(theme),
-                        const SizedBox(height: Spacing.md),
-                        DiaryKinds(value: _kind, onChanged: _switch),
-                      ],
-                    ),
-                  ),
-                ),
-                SliverAnimatedOpacity(
-                  opacity: _visible == _kind ? 1 : 0,
-                  duration: Duration(
-                    milliseconds: _visible == _kind ? 310 : 155,
-                  ),
-                  curve: Curves.easeInOutSine,
-                  sliver: SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(
-                      Spacing.md,
-                      0,
-                      Spacing.md,
-                      96,
-                    ),
-                    sliver: entries.isEmpty
-                        ? SliverToBoxAdapter(
-                            child: _diary.isLoaded
-                                ? _emptyState(theme)
-                                : const Center(
-                                    child: CircularProgressIndicator(),
-                                  ),
-                          )
-                        : SliverList.builder(
-                            itemCount: entries.length,
-                            findChildIndexCallback: (key) {
-                              if (key is! ValueKey<String>) return null;
-                              final i = entries.indexWhere(
-                                (e) => e.id == key.value,
-                              );
-                              return i < 0 ? null : i;
-                            },
-                            itemBuilder: (_, i) {
-                              final entry = entries[i];
-                              return TweenAnimationBuilder<double>(
-                                key: ValueKey(entry.id),
-                                duration: const Duration(milliseconds: 350),
-                                curve: Curves.easeInOutSine,
-                                tween: Tween(
-                                  begin: _inserting == entry.id ? 0.0 : 1.0,
-                                  end: _deleting.contains(entry.id) ? 0.0 : 1.0,
-                                ),
-                                builder: (_, t, child) => ClipRect(
-                                  child: Align(
-                                    alignment: Alignment.topCenter,
-                                    heightFactor: t,
-                                    child: Opacity(opacity: t, child: child),
-                                  ),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.only(
-                                    bottom: Spacing.sm,
-                                  ),
-                                  child: _DiaryEntryCard(
-                                    entry: entry,
-                                    onTap: () => _editEntry(entry),
-                                    onTogglePin: () {
-                                      Haptics.select();
-                                      _diary.togglePin(entry.id);
-                                    },
-                                    onDelete: () => _deleteWithUndo(entry),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-                ),
-              ],
             ),
           ],
         ),
@@ -338,7 +447,6 @@ class _DiaryScreenState extends State<DiaryScreen>
   }
 
   Widget _heroSummaryCard(ThemeData theme) {
-    final cs = theme.colorScheme;
     final total = _diary.totalCount;
     final week = _diary.entriesThisWeek;
     final streak = _diary.currentStreakDays;
@@ -350,8 +458,9 @@ class _DiaryScreenState extends State<DiaryScreen>
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Color.alphaBlend(const Color(0x526E35E8), cs.surfaceContainerHigh),
-            Color.alphaBlend(const Color(0x3D43168F), cs.surfaceContainer),
+            const Color(0xff442e70),
+            const Color(0xff37295d),
+            const Color(0xff211b41),
           ],
         ),
         border: Border.all(
@@ -383,6 +492,16 @@ class _DiaryScreenState extends State<DiaryScreen>
                       ],
                     ),
                   ),
+                ),
+              ),
+            ),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: TweenAnimationBuilder<double>(
+                  duration: const Duration(milliseconds: 530),
+                  curve: Curves.easeInOutSine,
+                  tween: Tween(end: _kind == DiaryKind.dream ? 1.0 : 0.0),
+                  builder: (_, t, child) => CustomPaint(painter: _DiarySky(t)),
                 ),
               ),
             ),
@@ -423,13 +542,13 @@ class _DiaryScreenState extends State<DiaryScreen>
                       Icon(
                         Icons.lock_outline_rounded,
                         size: 16,
-                        color: cs.onSurfaceVariant.withValues(alpha: 0.8),
+                        color: const Color(0xAFEEE8FF),
                       ),
                       const SizedBox(width: 4),
                       Text(
                         'AES-256',
                         style: theme.textTheme.labelSmall?.copyWith(
-                          color: cs.onSurfaceVariant.withValues(alpha: 0.8),
+                          color: const Color(0xAFEEE8FF),
                         ),
                       ),
                     ],
@@ -439,10 +558,13 @@ class _DiaryScreenState extends State<DiaryScreen>
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       AnimatedCounter(
+                        sample: '88',
+                        alignment: Alignment.centerRight,
                         duration: const Duration(milliseconds: 650),
                         curve: Curves.easeInOutSine,
                         value: total.toDouble(),
                         style: theme.textTheme.displaySmall?.copyWith(
+                          color: const Color(0xF5FFFAFF),
                           fontWeight: FontWeight.w800,
                           letterSpacing: -1,
                           height: 1,
@@ -453,11 +575,15 @@ class _DiaryScreenState extends State<DiaryScreen>
                         padding: const EdgeInsets.only(bottom: 4),
                         child: AnimatedSwitcher(
                           duration: const Duration(milliseconds: 380),
+                          layoutBuilder: (child, old) => Stack(
+                            alignment: Alignment.centerLeft,
+                            children: [...old, ?child],
+                          ),
                           child: Text(
                             _pluralEntries(total),
                             key: ValueKey(_pluralEntries(total)),
                             style: theme.textTheme.titleMedium?.copyWith(
-                              color: cs.onSurface.withValues(alpha: .68),
+                              color: const Color(0xC4F4EEFF),
                               fontWeight: FontWeight.w900,
                             ),
                           ),
@@ -488,17 +614,17 @@ class _DiaryScreenState extends State<DiaryScreen>
                     duration: Motion.normal,
                     child: SizedBox(
                       width: double.infinity,
-                      height: 48,
+                      height: 52,
                       child: FilledButton.icon(
                         onPressed: _createEntry,
                         style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF7B4DFF),
+                          backgroundColor: const Color(0xD17A51D8),
                           foregroundColor: const Color(0xDAFFFFFF),
                           shape: const RoundedRectangleBorder(
                             borderRadius: Radii.mdAll,
                           ),
                         ),
-                        icon: const Icon(Icons.edit_note_rounded),
+                        icon: const Icon(Icons.draw_rounded),
                         label: const Text(
                           'Новая запись',
                           style: TextStyle(
@@ -588,6 +714,95 @@ class _DiaryScreenState extends State<DiaryScreen>
       _ => 'дней',
     };
   }
+}
+
+class _DiarySky extends CustomPainter {
+  const _DiarySky(this.night);
+  final double night;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.translate(size.width * .78, size.height * .39);
+    final radius = size.shortestSide * .108;
+    final glow = Color.lerp(
+      const Color(0xffffcba7),
+      const Color(0xffb1e7ff),
+      night,
+    )!;
+    final halo = Rect.fromCircle(center: Offset.zero, radius: radius * 3.5);
+    canvas.drawOval(
+      halo,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [glow.withValues(alpha: .35), glow.withValues(alpha: 0)],
+        ).createShader(halo),
+    );
+    final moon = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addOval(Rect.fromCircle(center: Offset.zero, radius: radius));
+    final cut = Path()
+      ..addOval(
+        Rect.fromCircle(
+          center: Offset(radius * (2 - 1.6 * night), -radius * .34),
+          radius: radius * .92,
+        ),
+      );
+    canvas.drawPath(
+      Path.combine(PathOperation.difference, moon, cut),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [const Color(0xfffff4dc), glow],
+        ).createShader(moon.getBounds()),
+    );
+    final pen = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..strokeCap = StrokeCap.round;
+    for (int i = 0; i < 4; i++) {
+      pen.color = glow.withValues(alpha: .26 - i * .041);
+      canvas.drawArc(
+        Rect.fromCircle(center: Offset.zero, radius: radius * (1.32 + i * .36)),
+        3.5 + i * .17,
+        3.4,
+        false,
+        pen,
+      );
+    }
+    for (final p in const [
+      Offset(-1.68, -.64),
+      Offset(.84, -1.45),
+      Offset(1.72, .32),
+      Offset(-.25, -1.78),
+    ]) {
+      final c = p * radius;
+      pen.color = glow.withValues(alpha: .85);
+      canvas.drawLine(c - const Offset(0, 3), c + const Offset(0, 3), pen);
+      canvas.drawLine(c - const Offset(2, 0), c + const Offset(2, 0), pen);
+    }
+    for (int i = 0; i < 6; i++) {
+      final y = radius * (.59 + i * .15);
+      pen.color = glow.withValues(alpha: .27 - i * .032);
+      canvas.drawPath(
+        Path()
+          ..moveTo(-radius * 2.1, y + 5)
+          ..cubicTo(
+            -radius,
+            y - 21,
+            radius * .4,
+            y + 20,
+            size.width * .24,
+            y - 17,
+          ),
+        pen,
+      );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_DiarySky oldDelegate) => night != oldDelegate.night;
 }
 
 class _StatBadge extends StatelessWidget {
@@ -707,17 +922,13 @@ class _DiaryEntryCard extends StatelessWidget {
                 end: Alignment.bottomRight,
                 colors: [
                   Color.alphaBlend(
-                    accent.withValues(alpha: entry.pinned ? 0.18 : 0.10),
+                    accent.withValues(alpha: .13),
                     cs.surfaceContainerHigh.withValues(alpha: 0.56),
                   ),
                   cs.surfaceContainerHigh.withValues(alpha: 0.38),
                 ],
               ),
-              border: Border.all(
-                color: entry.pinned
-                    ? accent.withValues(alpha: 0.52)
-                    : cs.onSurface.withValues(alpha: 0.09),
-              ),
+              border: Border.all(color: cs.onSurface.withValues(alpha: 0.08)),
             ),
             child: Padding(
               padding: const EdgeInsets.all(Spacing.md),

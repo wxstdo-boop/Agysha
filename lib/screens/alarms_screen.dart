@@ -768,6 +768,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
             // поверх содержимого и накрывал их красноватой плёнкой).
             // Мягкий мягкий разгон — фон набухает, а не вспыхивает.
             liquidCard: true,
+            smoothPressOverlay: true,
+            deferToChildPress: true,
             matchTiltTiming: true,
             duration: const Duration(milliseconds: 550),
             releaseDuration: const Duration(milliseconds: 765),
@@ -783,8 +785,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
               child: Card(
                 key: ValueKey('card_${alarm.id}'),
                 elevation: 0,
-                clipBehavior: Clip
-                    .none, // PressTintBehind already matches the rounded card.
+                clipBehavior: Clip.antiAlias,
                 shape: RoundedRectangleBorder(
                   side: BorderSide(
                     color: Theme.of(
@@ -805,7 +806,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                   radius: BorderRadius.circular(20),
                   // 0.06, как у карточек привычек и задач: тон читается
                   // под пальцем, но не красит содержимое плёнкой.
-                  strength: 0.06,
+                  strength: 0.10,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [

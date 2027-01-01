@@ -91,6 +91,37 @@ void main() {
   });
 
   group('DiaryScreen', () {
+    testWidgets('swipe persists kind and pinning moves rows without a jump', (
+      tester,
+    ) async {
+      final service = DiaryService.inMemory();
+      for (final text in ['Река', 'Горы']) {
+        await service.addEntry(title: text, body: 'Путь', mood: DiaryMood.calm);
+      }
+      Widget page() => MaterialApp(home: DiaryScreen(service: service));
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      final old = find.text('Река');
+      final y = tester.getTopLeft(old).dy;
+      await tester.tap(find.byTooltip('Закрепить').last);
+      await tester.pump();
+      expect(tester.getTopLeft(old).dy, closeTo(y, 1));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(tester.getTopLeft(old).dy, lessThan(y));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(old).dy,
+        lessThan(tester.getTopLeft(find.text('Горы')).dy),
+      );
+      await tester.drag(find.text('Жизнь').first, const Offset(-160, 0));
+      await tester.pumpAndSettle();
+      expect(service.selectedKind, DiaryKind.dream);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      expect(find.text('Здесь будут твои сны'), findsOneWidget);
+    });
+
     testWidgets('editor creates a dream with a custom tag without autofocus', (
       tester,
     ) async {
@@ -106,7 +137,10 @@ void main() {
       expect(tester.widget<TextField>(fields.at(1)).maxLength, 800000);
       await tester.tap(find.text('Сновидения').last);
       await tester.enterText(fields.first, 'Полёт');
-      await tester.enterText(fields.at(1), 'Вижу море');
+      final height = tester.getSize(fields.at(1)).height;
+      await tester.enterText(fields.at(1), 'Вижу море\n' * 40);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.getSize(fields.at(1)).height, height);
       await tester.enterText(fields.last, 'море');
       await tester.tap(find.byIcon(Icons.add_rounded).last);
       await tester.pump();

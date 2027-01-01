@@ -225,14 +225,14 @@ class _MessageBubble extends StatelessWidget {
                   scrollAxis: Axis.vertical,
                   fixedLabel: true,
                   matchTiltTiming: true,
-                  pressedScale: message.text.length > 480 ? .992 : .972,
-                  minTapProgress: .42,
+                  pressedScale: message.text.length > 480 ? .982 : .933,
+                  minTapProgress: .58,
                   softTilt: true,
-                  maxTiltAngle: message.text.length > 480 ? .08 : .16,
+                  maxTiltAngle: message.text.length > 480 ? .028 : .075,
                   surfaceStretch: message.text.length > 480 ? .026 : .072,
                   curve: Curves.easeInOutSine,
-                  duration: const Duration(milliseconds: 420),
-                  releaseDuration: const Duration(milliseconds: 630),
+                  duration: const Duration(milliseconds: 285),
+                  releaseDuration: const Duration(milliseconds: 515),
                   keySurface: DecoratedBox(
                     decoration: _isReward
                         ? BoxDecoration(

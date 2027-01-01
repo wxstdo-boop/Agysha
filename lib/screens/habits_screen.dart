@@ -1366,14 +1366,15 @@ class _HabitsScreenState extends State<HabitsScreen>
         // на будильниках есть, а здесь карточка читалась плоской.
         enableTilt: true,
         liquidCard: true,
+        smoothPressOverlay: true,
+        deferToChildPress: true,
         matchTiltTiming: true,
         duration: const Duration(milliseconds: 550),
         releaseDuration: const Duration(milliseconds: 765),
         child: Card(
           key: ValueKey('card_${habit.id}'),
           elevation: 0,
-          clipBehavior:
-              Clip.none, // PressTintBehind already matches the rounded card.
+          clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
             side: BorderSide(
               color: Theme.of(
@@ -1391,7 +1392,7 @@ class _HabitsScreenState extends State<HabitsScreen>
           // поверх карточки и «накрывал» значки полупрозрачной плёнкой).
           child: PressTintBehind(
             radius: BorderRadius.circular(20),
-            strength: 0.06,
+            strength: 0.10,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
