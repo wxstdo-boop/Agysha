@@ -76,184 +76,200 @@ class _ThemeGlyphPainter extends CustomPainter {
       canvas.drawPath(star, fill);
     }
 
+    void trace(Path path) => canvas.drawPath(path, pen);
+    void ring(double radius) => canvas.drawCircle(center, radius, pen);
+    void dot(double x, double y, [double r = 2]) =>
+        canvas.drawCircle(Offset(x, y), r, fill);
     switch (key) {
       case 'mutilated':
-        // Two halves of a fractured heart.
-        canvas.drawPath(
-          Path()
-            ..moveTo(20, 37)
-            ..cubicTo(16, 34, 6, 25, 6, 17)
-            ..cubicTo(6, 7, 17, 5, 23, 13)
-            ..lineTo(18, 23)
-            ..lineTo(25, 23)
-            ..lineTo(22, 31),
-          pen,
-        );
-        canvas.drawPath(
-          Path()
-            ..moveTo(28, 11)
-            ..cubicTo(36, 5, 44, 12, 42, 20)
-            ..quadraticBezierTo(40, 28, 25, 40)
-            ..lineTo(31, 18)
-            ..lineTo(26, 18),
-          pen,
-        );
+        // Split wing crest.
+        for (final sign in [-1.0, 1.0]) {
+          canvas.save();
+          canvas.translate(24, 0);
+          canvas.scale(sign, 1);
+          canvas.drawPath(
+            Path()
+              ..moveTo(2, 19)
+              ..lineTo(21, 6)
+              ..quadraticBezierTo(20, 15, 11, 20)
+              ..lineTo(18, 18)
+              ..quadraticBezierTo(16, 25, 8, 28)
+              ..lineTo(12, 29)
+              ..lineTo(3, 39)
+              ..close(),
+            fill,
+          );
+          canvas.restore();
+        }
+        spark(24, 10, 5);
       case 'light':
-        canvas.drawCircle(center, 10, pen);
-        spark(24, 24, 7);
-        rays(8, () {
-          line(0, -15, 0, -18);
-          canvas.drawCircle(const Offset(0, -21), .9, fill);
-        });
+        // Sun rising above two water lines.
+        trace(
+          Path()
+            ..moveTo(13, 28)
+            ..arcToPoint(
+              const Offset(35, 28),
+              radius: const Radius.circular(11),
+            ),
+        );
+        line(5, 28, 43, 28);
+        line(11, 34, 37, 34);
+        line(18, 40, 30, 40);
+        for (var i = 0; i < 5; i++) {
+          final a = (i - 2) * .61;
+          line(
+            24 + 15 * math.sin(a),
+            28 - 15 * math.cos(a),
+            24 + 20 * math.sin(a),
+            28 - 20 * math.cos(a),
+          );
+        }
       case 'dark':
         canvas.drawPath(
           Path()
-            ..moveTo(21, 7)
-            ..cubicTo(1, 11, 3, 41, 24, 41)
-            ..quadraticBezierTo(36, 41, 41, 29)
-            ..cubicTo(25, 35, 15, 20, 21, 7)
-            ..close(),
-          pen,
-        );
-        spark(32, 13, 8);
-        spark(40, 20, 3.5);
-        canvas.drawCircle(const Offset(24, 20), 1.3, fill);
-      case 'oled':
-        line(7, 17, 15, 7);
-        line(11, 18, 14, 14);
-        line(32, 40, 41, 28);
-        line(32, 34, 36, 29);
-        canvas.drawPath(
-          Path()
-            ..moveTo(27, 5)
-            ..lineTo(10, 26)
-            ..lineTo(22, 26)
-            ..lineTo(19, 43)
-            ..lineTo(39, 20)
-            ..lineTo(26, 20)
-            ..close(),
-          pen,
-        );
-      case 'system':
-        canvas.drawCircle(center, 15, pen);
-        rays(4, () => canvas.drawCircle(const Offset(0, -20), 1.6, fill));
-        spark(30, 24, 5);
-        canvas.drawArc(
-          Rect.fromCircle(center: center, radius: 12.5),
-          math.pi / 2,
-          math.pi,
-          true,
+            ..moveTo(22, 5)
+            ..cubicTo(11, 20, 23, 36, 41, 27)
+            ..cubicTo(39, 44, 15, 49, 7, 31)
+            ..cubicTo(2, 18, 11, 7, 22, 5),
           fill,
         );
-      case 'systemLight':
-        canvas.drawArc(
-          Rect.fromCircle(center: const Offset(24, 27), radius: 10),
-          math.pi,
-          math.pi,
-          false,
-          pen,
-        );
-        line(6, 28, 42, 28);
-        line(12, 34, 36, 34);
-        line(19, 40, 29, 40);
-        line(24, 7, 24, 11);
-        line(10, 13, 13, 16);
-        line(38, 13, 35, 16);
-      case 'matrix':
-        line(21, 14, 21, 16);
-        line(27, 14, 27, 21);
-        line(33, 14, 33, 18);
-        canvas.drawCircle(const Offset(33, 23), 1.3, fill);
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            const Rect.fromLTRB(5, 9, 43, 39),
-            const Radius.circular(7),
-          ),
-          pen,
+        spark(32, 14, 9);
+        dot(40, 6, 1.3);
+      case 'oled':
+        // Segmented, angular visor.
+        trace(
+          Path()
+            ..moveTo(4, 17)
+            ..lineTo(13, 10)
+            ..lineTo(35, 10)
+            ..lineTo(44, 17)
+            ..lineTo(39, 33)
+            ..lineTo(29, 33)
+            ..lineTo(24, 28)
+            ..lineTo(19, 33)
+            ..lineTo(9, 33)
+            ..close(),
         );
         canvas.drawPath(
           Path()
-            ..moveTo(13, 18)
-            ..lineTo(20, 24)
-            ..lineTo(13, 30),
-          pen,
+            ..moveTo(10, 18)
+            ..lineTo(26, 18)
+            ..lineTo(21, 23)
+            ..lineTo(12, 23)
+            ..close(),
+          fill,
         );
-        line(25, 30, 34, 30);
-      case 'rose':
+        line(32, 18, 28, 22);
+        line(38, 18, 34, 22);
+        line(19, 39, 29, 39);
+      case 'system':
+        // Three nested orbital paths and a common nucleus.
+        rays(
+          3,
+          () => canvas.drawOval(const Rect.fromLTRB(-8, -20, 8, 20), pen),
+        );
+        dot(24, 24, 3.8);
+      case 'systemLight':
         rays(6, () {
-          canvas.drawPath(
+          trace(
             Path()
-              ..moveTo(-4, -7)
-              ..cubicTo(-9, -22, 9, -22, 4, -7),
-            pen,
+              ..moveTo(0, -7)
+              ..quadraticBezierTo(-7, -12, 0, -20)
+              ..quadraticBezierTo(7, -12, 0, -7),
           );
         });
-        spark(24, 24, 6);
-        rays(6, () => canvas.drawCircle(const Offset(7, -13), 1.5, fill));
-      case 'peach':
-        spark(13, 24, 5);
-        canvas.drawCircle(const Offset(16, 29), 1.3, fill);
-        canvas.drawPath(
+        dot(24, 24, 3.6);
+      case 'matrix':
+        for (var i = 0; i < 5; i++) {
+          final x = 8.0 + 8 * i;
+          final y = [14.0, 5.0, 10.0, 6.0, 13.0][i];
+          final end = [28.0, 37.0, 42.0, 31.0, 36.0][i];
+          dot(x, y, 1.6);
+          line(x, y + 6, x, end - 7);
+          canvas.drawRect(
+            Rect.fromCenter(center: Offset(x, end), width: 4, height: 5),
+            fill,
+          );
+        }
+      case 'rose':
+        rays(5, () {
+          trace(
+            Path()
+              ..moveTo(-3, -6)
+              ..cubicTo(-18, -16, -2, -25, 7, -16)
+              ..quadraticBezierTo(12, -10, 5, -4),
+          );
+        });
+        trace(
           Path()
-            ..moveTo(24, 16)
-            ..cubicTo(6, 6, 1, 32, 18, 40)
-            ..quadraticBezierTo(24, 43, 30, 40)
-            ..cubicTo(47, 32, 42, 6, 24, 16)
-            ..quadraticBezierTo(31, 25, 25, 34),
-          pen,
+            ..moveTo(27, 30)
+            ..cubicTo(12, 30, 18, 13, 28, 19)
+            ..cubicTo(35, 24, 24, 30, 23, 24),
+        );
+      case 'peach':
+        trace(
+          Path()
+            ..moveTo(24, 17)
+            ..cubicTo(5, 6, -3, 34, 24, 43)
+            ..cubicTo(51, 34, 43, 6, 24, 17)
+            ..cubicTo(30, 22, 31, 31, 24, 38),
         );
         canvas.drawPath(
           Path()
-            ..moveTo(23, 12)
-            ..quadraticBezierTo(24, 4, 36, 5)
-            ..quadraticBezierTo(33, 12, 23, 12),
+            ..moveTo(24, 14)
+            ..quadraticBezierTo(9, 14, 9, 4)
+            ..quadraticBezierTo(23, 3, 24, 14),
           fill,
+        );
+        line(24, 16, 30, 6);
+        trace(
+          Path()
+            ..moveTo(12, 27)
+            ..quadraticBezierTo(11, 22, 16, 20),
         );
       case 'grok':
-        spark(24, 24, 7);
-        spark(40, 8, 4);
-        canvas.drawCircle(center, 12, pen);
-        canvas.save();
-        canvas.translate(24, 24);
-        canvas.rotate(-.63);
-        canvas.drawArc(
-          const Rect.fromLTRB(-22, -6, 22, 6),
-          -.93,
-          5,
-          false,
-          pen,
+        // Comet and broken orbit.
+        trace(
+          Path()
+            ..addArc(const Rect.fromLTWH(7, 7, 34, 34), -.25, math.pi * 1.52),
         );
-        canvas.restore();
-      case 'darkGrok':
-        spark(35, 36, 5);
         canvas.drawPath(
           Path()
-            ..moveTo(25, 5)
-            ..quadraticBezierTo(27, 21, 42, 24)
-            ..quadraticBezierTo(27, 26, 25, 42)
-            ..quadraticBezierTo(22, 26, 7, 24)
-            ..quadraticBezierTo(22, 21, 25, 5)
+            ..moveTo(44, 4)
+            ..lineTo(27, 30)
+            ..quadraticBezierTo(15, 35, 18, 22)
             ..close(),
-          pen,
+          fill,
         );
-        canvas.drawCircle(const Offset(38, 10), 2.3, fill);
-        canvas.drawCircle(const Offset(10, 37), 1.8, fill);
+        spark(9, 11, 5);
+      case 'darkGrok':
+        canvas.save();
+        canvas.translate(24, 24);
+        canvas.rotate(-.56);
+        canvas.drawOval(const Rect.fromLTRB(-22, -7, 22, 7), pen);
+        canvas.drawCircle(Offset.zero, 10, fill);
+        trace(
+          Path()
+            ..addArc(const Rect.fromLTWH(-15, -15, 30, 30), .72, 1.7)
+            ..addArc(const Rect.fromLTWH(-15, -15, 30, 30), math.pi + .72, 1.7),
+        );
+        canvas.restore();
+        spark(38, 7, 5);
       case 'metel':
         rays(6, () {
-          canvas.drawCircle(const Offset(0, -21), 1.1, fill);
-          line(0, -8, 5, -8);
-          line(0, -5, 0, -19);
-          canvas.drawPath(
+          line(0, -6, 0, -20);
+          trace(
             Path()
-              ..moveTo(-4, -15)
+              ..moveTo(-5, -16)
               ..lineTo(0, -11)
-              ..lineTo(4, -15),
-            pen,
+              ..lineTo(5, -16),
           );
+          dot(0, -20, 1.7);
         });
-        canvas.drawCircle(center, 5, pen);
+        ring(6);
       default:
-        canvas.drawCircle(center, 14, pen);
+        ring(16);
+        spark(24, 24, 13);
     }
     canvas.restore();
   }

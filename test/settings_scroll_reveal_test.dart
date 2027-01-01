@@ -13,6 +13,7 @@ import 'package:agysha/widgets/stagger_in.dart';
 import 'package:agysha/widgets/press_scale.dart';
 import 'package:agysha/widgets/settings_search_icon.dart';
 import 'package:agysha/widgets/tilt_surface.dart';
+import 'package:agysha/widgets/smooth_typing.dart';
 
 /// Прокрутка настроек: каскадный вход играет только для плиток, видимых при
 /// открытии экрана. Плитки, которые ленивый ListView строит во время
@@ -304,6 +305,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 360));
       expect(find.byType(TextField), findsOneWidget);
       expect(find.byKey(const ValueKey('settingsSearchField')), findsOneWidget);
+      final search = find.ancestor(of: find.byType(TextField), matching: find.byType(SmoothTyping));
+      expect(tester.widget<SmoothTyping>(search).smoothCursor, isTrue);
+      expect(tester.widget<TextField>(find.byType(TextField)).showCursor, isFalse);
       // Список настроек не уезжает влево при открытии поиска.
       expect(find.byType(AnimatedSlide), findsNothing);
       expect(tester.getTopLeft(find.byType(ListView).last).dx, listLeft);

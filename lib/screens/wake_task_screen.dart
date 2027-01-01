@@ -755,9 +755,11 @@ class _MathChallengeState extends State<_MathChallenge> {
                 ],
               ),
               child: SmoothTyping(
+                smoothCursor: true,
                 controller: _ctrl,
                 style: theme.textTheme.headlineSmall,
                 builder: (style) => TextField(
+                  showCursor: !SmoothTyping.animatedCaret(context),
                   selectionControls: SmoothTyping.balls(context),
                   style: style,
                   cursorOpacityAnimates: true,
@@ -1241,6 +1243,7 @@ class _MemoryChallengeState extends State<_MemoryChallenge> {
                                       ),
                                       child: Center(
                                         child: SmoothTyping(
+                                          smoothCursor: true,
                                           controller: _ctrls[i],
                                           style: theme.textTheme.titleLarge
                                               ?.copyWith(
@@ -1248,6 +1251,7 @@ class _MemoryChallengeState extends State<_MemoryChallenge> {
                                                 height: 1.1,
                                               ),
                                           builder: (style) => TextField(
+                                            showCursor: !SmoothTyping.animatedCaret(context),
                                             selectionControls: SmoothTyping.balls(context),
                                             style: style,
                                             cursorOpacityAnimates: true,

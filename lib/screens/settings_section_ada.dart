@@ -110,273 +110,297 @@ extension _SettingsSectionAda on _SettingsScreenState {
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  onTap: () async {
-                    final newVal = !_aiGuide;
-                    await SettingsService.saveAiGuide(newVal);
-                    _refresh(() => _aiGuide = newVal);
-                  },
+                  onTap: () => _toggleGuide(!_aiGuide),
                   trailing: VolumetricSwitch(
                     value: _aiGuide,
                     semanticLabel: Translations.t('aiGuideToggle', context),
-                    onChanged: (v) async {
-                      await SettingsService.saveAiGuide(v);
-                      _refresh(() => _aiGuide = v);
-                    },
+                    onChanged: _toggleGuide,
                     activeColor: theme.colorScheme.primary,
                   ),
                 ),
               ),
-              // Поле ключа появляется/исчезает плавно (SizeTransition + fade).
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 420),
-                switchInCurve: Curves.easeInOutCubic,
-                switchOutCurve: Curves.easeInOutCubic,
-                transitionBuilder: (child, animation) => SizeTransition(
-                  sizeFactor: animation,
-                  alignment: AlignmentDirectional.topStart,
-                  child: FadeTransition(opacity: animation, child: child),
-                ),
-                child: _aiGuide
-                    ? Padding(
-                        key: const ValueKey('ai_key_fields'),
-                        padding: const EdgeInsets.only(top: 10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SizedBox(height: 10),
-                            TiltLabel(
-                              stable: true,
-                              child: Text(
-                                Translations.t(
-                                  'aiGuideKeysTitle',
-                                  context,
-                                  'Provider key',
-                                ),
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            TiltLabel(
-                              stable: true,
-                              child: Text(
-                                Translations.t(
-                                  'aiGuideKey',
-                                  context,
-                                  'Your own key is needed for paid models',
-                                ),
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            AnimatedBuilder(
-                              animation: _keyPulse,
-                              builder: (_, _) {
-                                final ink = theme.colorScheme.glassText;
-                                final alpha = Curves.easeInOutSine.transform(
-                                  _keyPulse.value,
-                                );
-                                return TextField(
-                                  selectionControls: SmoothTyping.balls(
-                                    context,
-                                  ),
-                                  style: theme.textTheme.bodyLarge?.copyWith(
-                                    color: ink.withValues(alpha: ink.a * alpha),
-                                  ),
-                                  cursorColor: theme.colorScheme.primary
-                                      .withValues(alpha: alpha),
-                                  cursorOpacityAnimates: true,
-                                  magnifierConfiguration:
-                                      TextMagnifierConfiguration.disabled,
-                                  controller: _aiKeyController,
-                                  contextMenuBuilder: minimalContextMenuBuilder,
-                                  obscureText: !_aiKeyVisible,
-                                  textInputAction: TextInputAction.done,
-                                  maxLength: 500,
-                                  inputFormatters: const [],
-                                  enableSuggestions: false,
-                                  autocorrect: false,
-                                  maxLines: 1,
-                                  decoration: InputDecoration(
-                                    isDense: true,
-                                    counterText: '',
-                                    hintText: Translations.t(
-                                      'aiGuideKeyHint',
-                                      context,
-                                      'Paste your Poolside or Agnes key',
-                                    ),
-                                    suffixIcon: PressScale(
-                                      pressedScale: .76,
-                                      softTilt: true,
-                                      minTapProgress: .7,
-                                      duration: const Duration(
-                                        milliseconds: 175,
-                                      ),
-                                      releaseDuration: const Duration(
-                                        milliseconds: 390,
-                                      ),
-                                      child: IconButton(
-                                        onPressed: _toggleKeyVisibility,
-                                        icon: AnimatedSwitcher(
-                                          duration: const Duration(
-                                            milliseconds: 340,
-                                          ),
-                                          switchInCurve: Curves.easeInOutSine,
-                                          switchOutCurve: Curves.easeInOutSine,
-                                          child: Icon(
-                                            _aiKeyVisible
-                                                ? Icons.visibility_off_outlined
-                                                : Icons.visibility_outlined,
-                                            semanticLabel: _aiKeyVisible?'Скрыть ключ':'Показать ключ',
-                                            key: ValueKey(
-                                              'ai_key_eye_$_aiKeyVisible',
-                                            ),
-                                            size: 20,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(18),
-                                    ),
-                                    enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(18),
-                                      borderSide: BorderSide(
-                                        color: theme.colorScheme.outline
-                                            .withValues(alpha: .58),
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                    focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(18),
-                                      borderSide: BorderSide(
-                                        color: theme.colorScheme.primary
-                                            .withValues(alpha: .8),
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                  ),
-                                  onChanged: (v) {
-                                    _aiKey = v;
-                                    _scheduleKeySave(v);
-                                  },
-                                  onSubmitted: (v) =>
-                                      SettingsService.saveAiKey(v),
-                                );
-                              },
-                            ),
-                            const SizedBox(height: 10),
-                            // Карточка (а не строка текста) про бесплатный
-                            // режим: владелец просил вернуть именно её.
-                            const AdaFreeProvidersCard(),
-                            const Divider(height: 20),
-                            // Ада-трекинг: утренний отчёт + вечерний разбор.
-                            PressScale(
-                              child: ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                leading: const _ThemedSettingIcon(
-                                  Icons.wb_sunny_outlined,
-                                  color: Color(0xFFE89B3C),
-                                ),
-                                title: _SettingsTiltText(
-                                  Translations.t(
-                                    'adaTracking',
-                                    context,
-                                    'Ada tracking',
-                                  ),
-                                ),
-                                subtitle: _SettingsTiltText(
-                                  Translations.t(
-                                    'adaTrackingDesc',
-                                    context,
-                                    'Morning report “what is planned today” at 08:00 and evening review at 21:00 as notifications.',
-                                  ),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                                onTap: () => _toggleAiTracking(!_aiTracking),
-                                trailing: VolumetricSwitch(
-                                  value: _aiTracking,
-                                  semanticLabel: Translations.t(
-                                    'adaTracking',
-                                    context,
-                                    'Ada tracking',
-                                  ),
-                                  onChanged: _toggleAiTracking,
-                                  activeColor: theme.colorScheme.primary,
-                                ),
-                              ),
-                            ),
-                            const Divider(height: 20),
-                            // Плитка в системных быстрых настройках: путь
-                            // к Аде без поиска приложения в шторке.
-                            PressScale(
-                              child: ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                leading: const _ThemedSettingIcon(
-                                  Icons.widgets_outlined,
-                                ),
-                                title: _SettingsTiltText(
-                                  Translations.t(
-                                    'adaQuickTile',
-                                    context,
-                                    'Ada in Quick Settings',
-                                  ),
-                                ),
-                                subtitle: _SettingsTiltText(
-                                  Translations.t(
-                                    'adaQuickTileDesc',
-                                    context,
-                                    'A tile in the shade opens the Ada chat in one tap.',
-                                  ),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                                trailing: Icon(
-                                  Icons.add_circle_outline,
-                                  color: theme.colorScheme.primary,
-                                ),
-                                onTap: _addAdaQuickTile,
-                              ),
-                            ),
-                            if (_toneSupported)
-                              PressScale(
-                                child: ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  leading: const _ThemedSettingIcon(
-                                    Icons.graphic_eq_rounded,
-                                  ),
-                                  title: _SettingsTiltText(
-                                    Translations.t('toneLocal', context),
-                                  ),
-                                  onTap: () async {
-                                    final ok = await AdaVoiceService.instance.downloadKrai();
-                                    if (!ok && context.mounted) {
-                                      showBeautifulSnackBar(context, message: Translations.t('toneFailed', context));
-                                    }
-                                  },
-                                  onLongPress: () => _chooseLocalTone(),
-                                  trailing: const Icon(Icons.downloading_rounded),
-                                ),
-                              ),
-                          ],
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: _aiGuide ? 1.0 : 0.0),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 720),
+                curve: Curves.easeInOutSine,
+                builder: (_, t, child) {
+                  if (t == 0) {
+                    return const SizedBox.shrink(
+                      key: ValueKey('ai_key_hidden'),
+                    );
+                  }
+                  return ClipRect(
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      heightFactor: t,
+                      child: IgnorePointer(
+                        ignoring: !_aiGuide,
+                        child: Opacity(
+                          opacity: const Interval(
+                            .16,
+                            1,
+                            curve: Curves.easeInOutSine,
+                          ).transform(t),
+                          child: child,
                         ),
-                      )
-                    : const SizedBox.shrink(key: ValueKey('ai_key_hidden')),
+                      ),
+                    ),
+                  );
+                },
+                child: Padding(
+                  key: const ValueKey('ai_key_fields'),
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 10),
+                      TiltLabel(
+                        stable: true,
+                        child: Text(
+                          Translations.t(
+                            'aiGuideKeysTitle',
+                            context,
+                            'Provider key',
+                          ),
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TiltLabel(
+                        stable: true,
+                        child: Text(
+                          Translations.t(
+                            'aiGuideKey',
+                            context,
+                            'Your own key is needed for paid models',
+                          ),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      AnimatedBuilder(
+                        animation: _keyPulse,
+                        builder: (_, _) {
+                          final ink = theme.colorScheme.glassText;
+                          final alpha = Curves.easeInOutSine.transform(
+                            _keyPulse.value,
+                          );
+                          return SmoothTyping(
+                            controller: _aiKeyController,
+                            enabled: false,
+                            smoothCursor: true,
+                            builder: (_) => TextField(
+                              showCursor: !SmoothTyping.animatedCaret(context),
+                              selectionControls: SmoothTyping.balls(context),
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: ink.withValues(alpha: ink.a * alpha),
+                              ),
+                              cursorColor: theme.colorScheme.primary.withValues(
+                                alpha: alpha,
+                              ),
+                              cursorOpacityAnimates: true,
+                              magnifierConfiguration:
+                                  TextMagnifierConfiguration.disabled,
+                              controller: _aiKeyController,
+                              contextMenuBuilder: minimalContextMenuBuilder,
+                              obscureText: !_aiKeyVisible,
+                              textInputAction: TextInputAction.done,
+                              maxLength: 500,
+                              inputFormatters: const [],
+                              enableSuggestions: false,
+                              autocorrect: false,
+                              maxLines: 1,
+                              decoration: InputDecoration(
+                                isDense: true,
+                                counterText: '',
+                                hintText: Translations.t(
+                                  'aiGuideKeyHint',
+                                  context,
+                                  'Paste your Poolside or Agnes key',
+                                ),
+                                suffixIcon: PressScale(
+                                  pressedScale: .76,
+                                  softTilt: true,
+                                  minTapProgress: .7,
+                                  duration: const Duration(milliseconds: 175),
+                                  releaseDuration: const Duration(
+                                    milliseconds: 390,
+                                  ),
+                                  child: IconButton(
+                                    onPressed: _toggleKeyVisibility,
+                                    icon: AnimatedSwitcher(
+                                      duration: const Duration(
+                                        milliseconds: 340,
+                                      ),
+                                      switchInCurve: Curves.easeInOutSine,
+                                      switchOutCurve: Curves.easeInOutSine,
+                                      child: Icon(
+                                        _aiKeyVisible
+                                            ? Icons.visibility_off_outlined
+                                            : Icons.visibility_outlined,
+                                        semanticLabel: _aiKeyVisible
+                                            ? 'Скрыть ключ'
+                                            : 'Показать ключ',
+                                        key: ValueKey(
+                                          'ai_key_eye_$_aiKeyVisible',
+                                        ),
+                                        size: 20,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                  borderSide: BorderSide(
+                                    color: theme.colorScheme.outline.withValues(
+                                      alpha: .58,
+                                    ),
+                                    width: 1.5,
+                                  ),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                  borderSide: BorderSide(
+                                    color: theme.colorScheme.primary.withValues(
+                                      alpha: .8,
+                                    ),
+                                    width: 1.5,
+                                  ),
+                                ),
+                              ),
+                              onChanged: (v) {
+                                _aiKey = v;
+                                _scheduleKeySave(v);
+                              },
+                              onSubmitted: (v) => SettingsService.saveAiKey(v),
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      // Карточка (а не строка текста) про бесплатный
+                      // режим: владелец просил вернуть именно её.
+                      const AdaFreeProvidersCard(),
+                      const Divider(height: 20),
+                      // Ада-трекинг: утренний отчёт + вечерний разбор.
+                      PressScale(
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          leading: const _ThemedSettingIcon(
+                            Icons.wb_sunny_outlined,
+                            color: Color(0xFFE89B3C),
+                          ),
+                          title: _SettingsTiltText(
+                            Translations.t(
+                              'adaTracking',
+                              context,
+                              'Ada tracking',
+                            ),
+                          ),
+                          subtitle: _SettingsTiltText(
+                            Translations.t(
+                              'adaTrackingDesc',
+                              context,
+                              'Morning report “what is planned today” at 08:00 and evening review at 21:00 as notifications.',
+                            ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          onTap: () => _toggleAiTracking(!_aiTracking),
+                          trailing: VolumetricSwitch(
+                            value: _aiTracking,
+                            semanticLabel: Translations.t(
+                              'adaTracking',
+                              context,
+                              'Ada tracking',
+                            ),
+                            onChanged: _toggleAiTracking,
+                            activeColor: theme.colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 20),
+                      // Плитка в системных быстрых настройках: путь
+                      // к Аде без поиска приложения в шторке.
+                      PressScale(
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          leading: const _ThemedSettingIcon(
+                            Icons.widgets_outlined,
+                          ),
+                          title: _SettingsTiltText(
+                            Translations.t(
+                              'adaQuickTile',
+                              context,
+                              'Ada in Quick Settings',
+                            ),
+                          ),
+                          subtitle: _SettingsTiltText(
+                            Translations.t(
+                              'adaQuickTileDesc',
+                              context,
+                              'A tile in the shade opens the Ada chat in one tap.',
+                            ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          trailing: Icon(
+                            Icons.add_circle_outline,
+                            color: theme.colorScheme.primary,
+                          ),
+                          onTap: _addAdaQuickTile,
+                        ),
+                      ),
+                      if (_toneSupported)
+                        PressScale(
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            leading: const _ThemedSettingIcon(
+                              Icons.graphic_eq_rounded,
+                            ),
+                            title: _SettingsTiltText(
+                              Translations.t('toneLocal', context),
+                            ),
+                            onTap: () async {
+                              final ok = await AdaVoiceService.instance
+                                  .downloadKrai();
+                              if (!ok && context.mounted) {
+                                showBeautifulSnackBar(
+                                  context,
+                                  message: Translations.t(
+                                    'toneFailed',
+                                    context,
+                                  ),
+                                );
+                              }
+                            },
+                            onLongPress: () => _chooseLocalTone(),
+                            trailing: const Icon(Icons.downloading_rounded),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),

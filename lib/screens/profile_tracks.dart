@@ -74,7 +74,10 @@ class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final labelStyle = theme.textTheme.bodyMedium;
+    final labelStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: (theme.textTheme.bodyMedium?.fontSize ?? 14) + 1.5,
+      fontWeight: FontWeight.w600,
+    );
     final reduce = MotionPrefs.shouldReduceMotion;
     final title = widget.track.title.isEmpty
         ? Translations.t('profileMusicTrack', context, 'Трек')

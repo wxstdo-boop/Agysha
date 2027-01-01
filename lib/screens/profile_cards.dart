@@ -48,11 +48,11 @@ extension _ProfileCards on _ProfileScreenState {
               child: PressScale(
                 key: ValueKey('floating_talisman_${gift.id}'),
                 pressedScale: 0.88,
-                maxTiltAngle: .46,
+                maxTiltAngle: .64,
                 softTilt: true,
                 artworkPerspective: true,
-                duration: const Duration(milliseconds: 180),
-                releaseDuration: const Duration(milliseconds: 260),
+                duration: const Duration(milliseconds: 275),
+                releaseDuration: const Duration(milliseconds: 440),
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {
@@ -820,9 +820,11 @@ extension _ProfileCards on _ProfileScreenState {
                   ),
                 ),
                 SmoothTyping(
+                  smoothCursor: true,
                   controller: _nameCtrl,
                   style: theme.textTheme.bodyLarge,
                   builder: (style) => TextField(
+                    showCursor: !SmoothTyping.animatedCaret(context),
                     selectionControls: SmoothTyping.balls(context),
                     controller: _nameCtrl,
                     style: style,

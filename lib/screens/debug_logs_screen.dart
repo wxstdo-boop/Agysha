@@ -215,9 +215,11 @@ class _DebugLogsScreenState extends State<DebugLogsScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                 child: SmoothTyping(
+                  smoothCursor: true,
                   controller: _search,
                   style: theme.textTheme.bodyMedium,
                   builder: (typingStyle) => TextField(
+                    showCursor: !SmoothTyping.animatedCaret(context),
                     selectionControls: SmoothTyping.balls(context),
                     contextMenuBuilder: minimalContextMenuBuilder,
                     controller: _search,

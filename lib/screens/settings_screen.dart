@@ -170,7 +170,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   final _paletteFrame = GlobalKey();
-  ui.Image? _oldPalette;
+  final _oldPalette = ValueNotifier<ui.Image?>(null);
   late final _paletteClock = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 580),
@@ -180,32 +180,61 @@ class _SettingsScreenState extends State<SettingsScreen>
     if (app.themeKey == key) return;
     final frame = _paletteFrame.currentContext?.findRenderObject();
     ui.Image? image;
-    if (frame is RenderRepaintBoundary && frame.hasSize && !_aiKeyVisible &&
-        !MediaQuery.disableAnimationsOf(context) && !kIsWeb) {
+    if (frame is RenderRepaintBoundary &&
+        frame.hasSize &&
+        !_aiKeyVisible &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        !kIsWeb) {
       try {
         // One transient GPU layer. Never persist pixels or capture an exposed key.
         image = frame.toImageSync(
-          pixelRatio: math.min(MediaQuery.devicePixelRatioOf(context), 2.5),
+          pixelRatio: math
+              .min(
+                MediaQuery.devicePixelRatioOf(context),
+                math.sqrt(1550000 / (frame.size.width * frame.size.height)),
+              )
+              .clamp(1.0, 2.5),
         );
       } catch (_) {
         // A detached or not-yet-painted route uses the regular theme animation.
       }
     }
     _paletteClock.stop();
-    _oldPalette?.dispose();
-    setState(() => _oldPalette = image);
+    final previous = _oldPalette.value;
+    _oldPalette.value = image;
+    if (previous != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
+    }
     app.setThemeMode(key, reveal: image != null);
     if (image == null) return;
     _paletteClock.forward(from: 0).then((_) {
-      if (!mounted || image != _oldPalette) return;
-      setState(() => _oldPalette = null);
-      image?.dispose();
+      if (!mounted || image != _oldPalette.value) return;
+      _oldPalette.value = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) => image?.dispose());
     });
   }
 
   bool _hasPin = false;
   bool _autoSave = false;
   bool _aiGuide = false;
+  Future<void> _guideWrite = Future.value();
+
+  void _toggleGuide(bool value) {
+    if (_aiGuide == value) return;
+    if (!value) FocusScope.of(context).unfocus();
+    setState(() {
+      _aiGuide = value;
+      if (!value) _aiKeyVisible = false;
+    });
+    _guideWrite = _guideWrite
+        .then((_) => SettingsService.saveAiGuide(value))
+        .catchError((Object error) {
+          if (mounted && _aiGuide == value) {
+            setState(() => _aiGuide = SettingsService.aiGuideEnabled.value);
+          }
+        });
+  }
+
   bool _toneSupported = false;
   bool _toneBusy = false;
   String _aiKey = '';
@@ -370,7 +399,8 @@ class _SettingsScreenState extends State<SettingsScreen>
   @override
   void dispose() {
     _paletteClock.dispose();
-    _oldPalette?.dispose();
+    _oldPalette.value?.dispose();
+    _oldPalette.dispose();
     _keySaveTimer?.cancel();
     _searchDebounce?.cancel();
     // Сохраняем введённый AI-ключ, даже если пользователь не нажал
@@ -396,7 +426,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     if (_aiKey.isEmpty) _aiKey = await SettingsService.loadAgnesKey();
     _aiKeyController.text = _aiKey;
     final voice = AdaVoiceService.instance;
-    _toneSupported = await voice.voicePackStatus() == AdaLocalVoicePack.installed;
+    _toneSupported =
+        await voice.voicePackStatus() == AdaLocalVoicePack.installed;
   }
 
   /// Ключ пишется в оба хранилища (Poolside и Agnes) с короткой паузой:
@@ -711,11 +742,13 @@ class _SettingsScreenState extends State<SettingsScreen>
               ],
             ),
             child: SmoothTyping(
+              smoothCursor: true,
               controller: _searchCtrl,
               style: textStyle,
               cursorColor: cs.primary,
               duration: const Duration(milliseconds: 260),
               builder: (style) => TextField(
+                showCursor: !SmoothTyping.animatedCaret(context),
                 selectionControls: SmoothTyping.balls(context),
                 controller: _searchCtrl,
                 focusNode: _searchFocus,
@@ -849,20 +882,26 @@ class _SettingsScreenState extends State<SettingsScreen>
                 color: cs.onSurfaceVariant.withValues(alpha: 0.6),
               ),
               const SizedBox(height: 12),
-              TiltLabel(stable: true, child: Text(
-                'Ничего не найдено',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: cs.onSurface,
+              TiltLabel(
+                stable: true,
+                child: Text(
+                  'Ничего не найдено',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: cs.onSurface,
+                  ),
                 ),
-              )),
+              ),
               const SizedBox(height: 4),
-              TiltLabel(stable: true, child: Text(
-                'Попробуйте другое слово',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: cs.onSurfaceVariant,
+              TiltLabel(
+                stable: true,
+                child: Text(
+                  'Попробуйте другое слово',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
                 ),
-              )),
+              ),
             ],
           ),
         ),
@@ -1041,14 +1080,19 @@ class _SettingsScreenState extends State<SettingsScreen>
                   child: _searchOpen
                       ? _buildSearchField(context, theme)
                       : Center(
-                          child: TiltLabel(stable: true, child: Text(
-                            key: const ValueKey('settingsTitle'),
-                            style: Theme.of(context).colorScheme.sectionHeading,
-                            Translations.settingsOf(context),
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                          )),
+                          child: TiltLabel(
+                            stable: true,
+                            child: Text(
+                              key: const ValueKey('settingsTitle'),
+                              style: Theme.of(
+                                context,
+                              ).colorScheme.sectionHeading,
+                              Translations.settingsOf(context),
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ),
                 ),
               );
@@ -1148,15 +1192,23 @@ class _SettingsScreenState extends State<SettingsScreen>
       fit: StackFit.expand,
       children: [
         RepaintBoundary(key: _paletteFrame, child: content),
-        if (_oldPalette case final old?)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: ClipPath(
-                clipper: _PaletteReveal(_paletteClock),
-                child: RawImage(image: old, fit: BoxFit.fill),
-              ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ValueListenableBuilder<ui.Image?>(
+              valueListenable: _oldPalette,
+              builder: (_, old, _) => old == null
+                  ? const SizedBox.shrink()
+                  : ClipPath(
+                      clipper: _PaletteReveal(_paletteClock),
+                      child: RawImage(
+                        image: old,
+                        fit: BoxFit.fill,
+                        filterQuality: FilterQuality.low,
+                      ),
+                    ),
             ),
           ),
+        ),
       ],
     );
   }
@@ -1224,7 +1276,6 @@ Widget _settingsCardMotion(Widget card) => PressScale(
   releaseDuration: const Duration(milliseconds: 360),
   child: card,
 );
-
 
 // Reveal the next *complete* palette. A colour tween across light/dark
 // otherwise passes through a frame of grey text on a grey surface.

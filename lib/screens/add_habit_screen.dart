@@ -1016,9 +1016,11 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                   ),
                                   const SizedBox(height: 8),
                                   SmoothTyping(
+                                    smoothCursor: true,
                                     controller: _reminderTextCtrl,
                                     style: editorStyle(context, size: 17),
                                     builder: (style) => TextField(
+                                      showCursor: !SmoothTyping.animatedCaret(context),
                                       selectionControls: SmoothTyping.balls(
                                         context,
                                       ),

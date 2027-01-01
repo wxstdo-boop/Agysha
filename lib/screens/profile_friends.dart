@@ -310,6 +310,7 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
                                   const SizedBox(width: Spacing.md),
                                   Expanded(
                                     child: SmoothTyping(
+                                      smoothCursor: true,
                                       controller: _ctrl,
                                       style: theme.textTheme.bodyLarge,
                                       builder: (style) => TextField(
@@ -321,7 +322,7 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
                                         // листа: поле только каретка и выделение,
                                         // системный IME не поднимается.
                                         readOnly: true,
-                                        showCursor: true,
+                                        showCursor: !SmoothTyping.animatedCaret(context),
                                         onTap: () => setState(() {
                                           _kbScore = false;
                                           _kbOpen = true;
@@ -403,6 +404,7 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
                                 children: [
                                   Expanded(
                                     child: SmoothTyping(
+                                      smoothCursor: true,
                                       controller: _scoreCtrl,
                                       style: theme.textTheme.bodyLarge,
                                       builder: (style) => TextField(
@@ -413,7 +415,7 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
                                         // Очки — тоже своя клавиатура; из неё в это
                                         // поле проходят только цифры (см. _kbChar).
                                         readOnly: true,
-                                        showCursor: true,
+                                        showCursor: !SmoothTyping.animatedCaret(context),
                                         onTap: () => setState(() {
                                           _kbScore = true;
                                           _kbOpen = true;
@@ -920,6 +922,7 @@ class _FriendScoreSheetState extends State<_FriendScoreSheet> {
                                 children: [
                                   Expanded(
                                     child: SmoothTyping(
+                                      smoothCursor: true,
                                       controller: _ctrl,
                                       style: theme.textTheme.bodyLarge,
                                       builder: (style) => TextField(
@@ -933,7 +936,7 @@ class _FriendScoreSheetState extends State<_FriendScoreSheet> {
                                         // ею же панель — владелец видел
                                         // «встроенную» клавиатуру вместо нашей.
                                         readOnly: true,
-                                        showCursor: true,
+                                        showCursor: !SmoothTyping.animatedCaret(context),
                                         onTap: () => setState(() {
                                           _kbOpen = true;
                                           _focus.requestFocus();
