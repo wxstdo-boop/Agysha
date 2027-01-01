@@ -427,6 +427,25 @@ class MainActivity : AudioServiceActivity() {
     /** Режим, выбранный под 60 Гц (0 — не выбран). */
     private var cappedModeId = 0
 
+    private val isRealme: Boolean
+        get() = Build.BRAND.equals("realme", true) || Build.MANUFACTURER.equals("realme", true)
+    private var flutterHolder: android.view.SurfaceHolder? = null
+    private var seamlessRate: Float? = null
+    private fun requestSeamlessRate(holder: android.view.SurfaceHolder?, rate: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val surface = holder?.surface ?: return
+        if (!surface.isValid) return
+        // Never allow a refresh request to blank the display on resume.
+        runCatching {
+            surface.setFrameRate(
+                rate,
+                android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+                android.view.Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS
+            )
+        }.onFailure { Log.w("MainActivity", "Refresh hint unavailable", it) }
+    }
+
+
     @Suppress("DEPRECATION")
     private fun applyRefreshCap(cap: Boolean): Boolean {
         return try {
@@ -440,6 +459,18 @@ class MainActivity : AudioServiceActivity() {
                     it.physicalHeight == current.physicalHeight
             }.toTypedArray()
             if (modes.isEmpty()) return false
+            if (isRealme && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val target = if (cap) pickSixty(modes) else modes
+                    .filter { it.refreshRate > 60.6f && it.refreshRate <= 120.6f }
+                    .maxByOrNull { it.refreshRate }
+                cappedModeId = if (cap) target?.modeId ?: 0 else 0
+                val rate = target?.refreshRate ?: 0f
+                if (seamlessRate != rate) {
+                    seamlessRate = rate
+                    requestSeamlessRate(flutterHolder, rate)
+                }
+                return true
+            }
             if (!cap) {
                 val high = modes.filter { it.refreshRate > 60.6f && it.refreshRate <= 120.6f }
                     .maxByOrNull { it.refreshRate }
@@ -544,7 +575,7 @@ class MainActivity : AudioServiceActivity() {
     // while Android scales the activity into Recents. Keep the image and
     // the activity in one composition on these devices.
     override fun getRenderMode(): io.flutter.embedding.android.RenderMode {
-        if (Build.BRAND.equals("realme", true) || Build.MANUFACTURER.equals("realme", true)) {
+        if (isRealme && Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             return io.flutter.embedding.android.RenderMode.texture
         }
         return super.getRenderMode()
@@ -562,6 +593,16 @@ class MainActivity : AudioServiceActivity() {
         // still releases it when the activity's view detaches.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             view.setSurfaceLifecycle(android.view.SurfaceView.SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT)
+            if (isRealme) {
+                flutterHolder = view.holder
+                view.holder.addCallback(object : android.view.SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: android.view.SurfaceHolder) {
+                        seamlessRate?.let { requestSeamlessRate(holder, it) }
+                    }
+                    override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+                    override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = Unit
+                })
+            }
         }
     }
 

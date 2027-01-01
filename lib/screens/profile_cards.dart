@@ -52,6 +52,7 @@ extension _ProfileCards on _ProfileScreenState {
                 matchTiltTiming: true,
                 softTilt: true,
                 artworkPerspective: true,
+                planarSprite: true,
                 duration: const Duration(milliseconds: 375),
                 releaseDuration: const Duration(milliseconds: 580),
                 child: GestureDetector(
@@ -1855,4 +1856,24 @@ class _LeaderboardRowsState extends State<_LeaderboardRows> {
       ),
     );
   }
+}
+
+class _JournalMark extends CustomPainter {
+  const _JournalMark(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ink = Paint()..color = color.withValues(alpha:.88)
+      ..strokeWidth=1.8..style=PaintingStyle.stroke..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round;
+    canvas.drawRRect(RRect.fromLTRBR(4.5,3,21,22,const Radius.circular(3.6)),ink);
+    for(final y in const [7.0,12.5,18.0]) {
+      canvas.drawLine(Offset(2.5,y),Offset(6.6,y),ink);
+    }
+    canvas.drawPath(Path()..moveTo(14,6)..quadraticBezierTo(14.5,10,18.4,11)
+      ..quadraticBezierTo(14.5,11.8,14,16)..quadraticBezierTo(13.4,11.8,9.5,11)
+      ..quadraticBezierTo(13.4,10,14,6)..close(),ink..style=PaintingStyle.fill);
+    canvas.drawLine(const Offset(10,18.4),const Offset(17.5,18.4),ink..strokeWidth=1.45);
+  }
+  @override
+  bool shouldRepaint(_JournalMark old) => color != old.color;
 }

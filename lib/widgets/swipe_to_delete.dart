@@ -127,6 +127,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
   /// Смещение пальца с начала жеста (влево — отрицательное).
   double _dragDx = 0;
   double _dragStartProgress = 0;
+  double _dragTarget = 0;
 
   /// Ждём ответа `confirmDismiss` — карточка стоит на месте, жесты игнорируем.
   bool _confirming = false;
@@ -246,7 +247,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     _collapseFromHeight = context.size?.height ?? 0;
     _move.stop();
     _dismissPending = false;
-    _dragStartProgress = _move.value;
+    _dragTarget = _dragStartProgress = _move.value;
     _dragDx = 0;
   }
 
@@ -255,23 +256,39 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     _dragDx += details.delta.dx;
     // Влево (delta.dx < 0) — прогресс растёт; вправо — упираемся в 0.
     // Делим на ширину КАРТОЧКИ, а не блока: карточка едет ровно за пальцем.
-    _move.value = (_dragStartProgress - _dragDx / _cardWidth).clamp(0.0, 1.0);
+    _dragTarget = (_dragStartProgress - _dragDx / _cardWidth).clamp(0.0, 1.0);
+    // Keep direct tracking on opening. Absorb a large return delta instead
+    // of teleporting the row to zero in the last pointer event.
+    final gap = _move.value - _dragTarget;
+    if (gap > 0 && (_move.isAnimating || gap * _cardWidth > 18) &&
+        !MotionPrefs.shouldReduceMotion) {
+      _move.animateTo(_dragTarget, duration: _scaled(140 + 240 * gap),
+          curve: Curves.easeOutCubic);
+    } else {
+      _move.value = _dragTarget;
+    }
   }
 
   Future<void> _onDragEnd(DragEndDetails details) async {
     if (_dismissed || _collapsing || _confirming) return;
-    final p = _move.value;
+    final p = _dragTarget;
+    if (_move.isAnimating) {
+      // The gesture ended before the visual eased back. Base the decision
+      // on the finger, and keep an in-flight close continuous.
+      if (p == 0) return;
+      _move.stop();
+    }
     // Скорость учитываем ВМЕСТЕ с позицией: резкий короткий мах влево —
     // это тоже удаление, а быстрый возврат вправо — отмена. Без этого
     // быстрый «туда-сюда» обрывался на пороге 0.24 и карточка дёргалась.
     final v = details.primaryVelocity ?? 0;
     final flickOut = v < -700 && p > 0.05;
     if (p < 0.24 && !flickOut) {
-      _animateBack(p);
+      _animateBack(_move.value);
       return;
     }
     if (p >= 0.24 && v > 700) {
-      _animateBack(p);
+      _animateBack(_move.value);
       return;
     }
 
@@ -396,9 +413,9 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
                     // Свой слой: при драге меняется только смещение
                     // отрисованной карточки, а не перерисовка стекла и
                     // фона за ней — на слабом железе это и давало рывки.
-                    RepaintBoundary(
-                      child: Transform.translate(
-                        offset: Offset(-p * _cardWidth, 0),
+                    Transform.translate(
+                      offset: Offset(-p * _cardWidth, 0),
+                      child: RepaintBoundary(
                         child: widget.child,
                       ),
                     ),

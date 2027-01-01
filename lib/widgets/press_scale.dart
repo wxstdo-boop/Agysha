@@ -115,6 +115,8 @@ class PressScale extends StatefulWidget {
 
   /// Projective tilt for artwork only, never for a surface with labels.
   final bool artworkPerspective;
+  /// Project a flat sprite without carrying negative depth into its opacity layer.
+  final bool planarSprite;
   final bool matchTiltTiming;
 
   /// Use the slower PIN-key tilt and a small directional stretch.
@@ -211,6 +213,7 @@ class PressScale extends StatefulWidget {
     this.pressedOpacity = 1.0,
     this.enableTilt = true,
     this.artworkPerspective = false,
+    this.planarSprite = false,
     this.matchTiltTiming = false,
     this.softTilt = false,
     this.keySurface,
@@ -1002,6 +1005,16 @@ class _PressScaleState extends State<PressScale> {
               ..setEntry(3, 2, _perspectiveEntry)
               ..rotateX(tiltX)
               ..rotateY(tiltY);
+            if (widget.planarSprite) {
+              // Preserve the exact homography on z=0, including perspective.
+              tiltMatrix
+                ..setEntry(0, 2, 0)
+                ..setEntry(1, 2, 0)
+                ..setEntry(2, 0, 0)
+                ..setEntry(2, 1, 0)
+                ..setEntry(2, 2, 1)
+                ..setEntry(3, 2, 0);
+            }
           } else {
             final limit = widget.softTilt ? .18 : .155;
             final yaw = widget.tiltDepthOnly
@@ -1044,6 +1057,14 @@ class _PressScaleState extends State<PressScale> {
         }
         if (s != 1 || depth != 0) {
           matrix.scaleByDouble(s - depth, s - depth, 1.0, 1.0);
+        }
+        if (tiltActive && surface == null && !widget.tiltDepthOnly &&
+            !widget.artworkPerspective && s < 1) {
+          // Give straight edges a smaller pull than the corners. The
+          // spring-filtered contact point keeps the stretch continuous.
+          final swell = 1 + .6 * math.sin(math.pi * v);
+          final edge = (1 - s).clamp(0.0, .085) * tiltFade * .14;
+          applyPressStretch(matrix, currentTilt, (edge + depth * .62) * swell);
         }
         if (tiltActive) {
           matrix.multiply(tiltMatrix);
