@@ -137,6 +137,7 @@ class PressScale extends StatefulWidget {
   final double surfaceStretch;
   /// Stretch the key or shortcut background independently of its glyph.
   final bool keyStretch;
+  final bool followLabel;
 
   /// Give a scroll gesture priority over continuing to deform a pressed row.
   final Axis? scrollAxis;
@@ -229,6 +230,7 @@ class PressScale extends StatefulWidget {
     this.completeTapTilt = false,
     this.surfaceStretch = .245,
     this.keyStretch = false,
+    this.followLabel = false,
     this.scrollAxis,
     this.pressDelay = Duration.zero,
     this.samplingQuality = FilterQuality.high,
@@ -575,7 +577,7 @@ class _PressScaleState extends State<PressScale> {
     // 18 вместо 26: на быстрой пружине наклон «дёргался» вслед за каждым
     // событием пальца. Критическое демпфирование без перелёта даёт мягкий
     // въезд и такой же мягкий останов — это и читается «приятно».
-    const omega = 18.0; // 1/с; 2 / 18 ≈ 110 мс до цели
+    final omega = widget.liquidCard || widget.followLabel ? 13.5 : 18.0; // 1/с; 2 / 18 ≈ 110 мс до цели
     final diff = _tiltTarget - _tilt;
     final sx = criticallyDampedStep(
       value: _tilt.dx,
@@ -697,7 +699,7 @@ class _PressScaleState extends State<PressScale> {
     // гасим наклон и больше не ведём его, иначе карточка «заедает»
     // в кривом положении до конца движения и дёргает ленту.
     final start = _downPos;
-    if (widget.scrollAxis != null && !_dragged && start != null) {
+    if (!widget.liquidCard && widget.scrollAxis != null && !_dragged && start != null) {
       final distance = e.localPosition - start;
       final along = widget.scrollAxis == Axis.horizontal
           ? distance.dx
@@ -709,7 +711,15 @@ class _PressScaleState extends State<PressScale> {
         _releaseFeedback();
       }
     }
-    if (widget.keySurface == null && !_dragged && start != null) {
+    if (widget.liquidCard && !_dragged && start != null &&
+        (e.localPosition - start).distance > _dragSlop &&
+        Scrollable.maybeOf(context)?.position.isScrollingNotifier.value == true) {
+      _dragged = true;
+      _stopTiltFollow();
+      _tiltFade.reverse();
+      _releaseFeedback();
+    }
+    if (!widget.liquidCard && widget.keySurface == null && !_dragged && start != null) {
       if ((e.localPosition - start).distance > _dragSlop) {
         _dragged = true;
         _stopTiltFollow();
@@ -886,7 +896,7 @@ class _PressScaleState extends State<PressScale> {
       animation: _paintsTint ? _tintedFrames : _pressFrames,
       builder: (context, child) {
         final v = _pressAnim.value * _swipeAnim.value;
-        final s = 1.0 + (widget.pressedScale - 1.0) * v * (widget.liquidCard ? .68 : 1);
+        final s = 1.0 + (widget.pressedScale - 1.0) * v * (widget.liquidCard ? 1.05 : 1);
         // Подложка — своим каналом (см. [_tintCtrl]) и тоже гаснет вместе
         // со свайпом: у всех карточек она проявляется и растворяется
         // одинаково мягко, независимо от их скорости вдавливания.
@@ -921,12 +931,12 @@ class _PressScaleState extends State<PressScale> {
               final direction = _tiltNotifier.value;
               final amount = widget.surfaceStretch * v;
               // Pull toward the contact without cancelling the depression.
-              final pull = 1 + .38 * math.sin(math.pi * v);
-              glass.setTranslationRaw(direction.dx * 5 * v * pull, direction.dy * 3 * v * pull, 0);
-              applyPressStretch(glass, direction, amount * .54 * pull);
+              final pull = 1 + .15 * math.sin(math.pi * v);
+              glass.setTranslationRaw(direction.dx * 3.8 * v, direction.dy * 2.8 * v, 0);
+              applyPressStretch(glass, direction, amount * .38 * pull);
             } else if (widget.keyStretch) {
               // A centre press bulges along the horizontal axis too.
-              final bulge = v * (.44 + .34 * math.sin(math.pi * v)) * widget.surfaceStretch;
+              final bulge = v * (.52 + .16 * math.sin(math.pi * v)) * widget.surfaceStretch;
               glass.scaleByDouble(1 + bulge * .48, 1 - bulge * .19, 1, 1);
               applyPressStretch(glass, _tiltNotifier.value, bulge * .65);
             }
@@ -1092,21 +1102,30 @@ class _PressScaleState extends State<PressScale> {
             !widget.artworkPerspective && s < 1) {
           // Give straight edges a smaller pull than the corners. The
           // spring-filtered contact point keeps the stretch continuous.
-          final swell = 1 + .54 * math.sin(math.pi * v);
-          final edge = ((1 - s) * .52 + .019 * v).clamp(0.0, .057) * tiltFade;
+          final swell = 1 + .20 * math.sin(math.pi * v);
+          final edge = ((1 - s) * .38 + .043 * v).clamp(0.0, .067);
           // Let displacement carry most of the pull. A large anisotropic
           // scale squeezed paragraphs and strokes along the opposite axis.
-          final pull = (edge + depth * .75) * swell;
-          matrix.translateByDouble(currentTilt.dx * pull * 99,
-              currentTilt.dy * pull * 67, 0, 1);
-          applyPressStretch(matrix, currentTilt, (pull * .30).clamp(0.0, .018));
+          final pull = (edge + depth * .35) * swell;
+          matrix.translateByDouble(currentTilt.dx * pull * 96,
+              currentTilt.dy * pull * 72, 0, 1);
+          // A centre press sinks first. Pull increases progressively as
+          // the finger approaches the rim, leaving a clear centre depression.
+          final reach = currentTilt.distance.clamp(0.0, 1.0);
+          final edgeWeight = reach * reach * (3 - 2 * reach);
+          applyPressStretch(matrix, currentTilt, pull * (.12 + .88 * edgeWeight));
         }
         if (tiltActive) {
           matrix.multiply(tiltMatrix);
         }
+        if (widget.keyStretch && widget.trackOverlappingPointers && !widget.followLabel && !MotionPrefs.shouldReduceMotion && !(MediaQuery.maybeDisableAnimationsOf(context) ?? false)) {
+          final shift = widget.surfaceStretch < .2 ? 1.65 : .85;
+          matrix.translateByDouble(currentTilt.dx * shift * v, currentTilt.dy * shift * v, 0, 1);
+        }
         final surfaceTransform = TiltSurface(
           key: const ValueKey('press_scale_transform'),
           sharedPress: !widget.artworkPerspective,
+          liquid: widget.liquidCard,
           samplingQuality: widget.samplingQuality,
           transform: matrix,
           alignment: Alignment.center,
@@ -1121,7 +1140,13 @@ class _PressScaleState extends State<PressScale> {
             clipBehavior: Clip.none,
             children: [
               Positioned.fill(child: IgnorePointer(child: surfaceTransform)),
-              child,
+              if (widget.followLabel)
+                Transform.translate(
+                  offset: currentTilt * (2.9 * v),
+                  child: child,
+                )
+              else
+                child,
             ],
           );
         }

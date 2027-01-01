@@ -1225,6 +1225,10 @@ class _PageTickerGateState extends State<_PageTickerGate> {
       _sleep = null;
       return;
     }
+    // A long tap jump only needs the landing page's animations. Reuse
+    // the cached frames of intervening pages without waking their tickers.
+    final jump = sectionPillJump.value;
+    if (!_enabled && jump != null && widget.index != jump.to) return;
     if (_inView) {
       _sleep?.cancel();
       _sleep = null;

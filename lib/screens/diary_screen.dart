@@ -42,6 +42,7 @@ class _DiaryScreenState extends State<DiaryScreen>
     value: 1,
   );
   final Map<String, double> _offsets = {};
+  final _expanded = <String>{};
   final _drag = ValueNotifier<double>(0);
   double _distance = 0;
 
@@ -65,17 +66,12 @@ class _DiaryScreenState extends State<DiaryScreen>
       }
     }
     final index = entries.indexWhere((e) => e.id == entry.id);
-    // The service orders by pin, then creation time. Move only the
-    // crossed rows, keeping each visible row's measured height.
-    final target = entries
-        .where(
-          (e) =>
-              e.id != entry.id &&
-              (e.pinned == entry.pinned
-                  ? e.pinned
-                  : e.createdAt.isAfter(entry.createdAt)),
-        )
-        .length;
+    // Use the same sorted snapshot as the list, including pin order.
+    _diary.togglePin(entry.id);
+    final target = _diary.entries
+        .where((e) => e.kind == entry.kind)
+        .toList()
+        .indexWhere((e) => e.id == entry.id);
     final remaining = 1 - Curves.easeInOutSine.transform(_pin.value);
     final h = heights[entry.id] ?? 0;
     final shifts = <String, double>{};
@@ -97,15 +93,18 @@ class _DiaryScreenState extends State<DiaryScreen>
       ..clear()
       ..addAll(shifts);
     if (!MotionPrefs.shouldReduceMotion) _pin.forward(from: 0);
-    _diary.togglePin(entry.id);
   }
 
   void _endSwipe(double speed) {
     final travel = _distance;
     _distance = 0;
     _drag.value = 0;
-    if (travel.abs() < 35 && speed.abs() < 360) return;
-    final direction = speed.abs() > 360 ? speed : travel;
+    final threshold = (MediaQuery.sizeOf(context).width * .235).clamp(
+      82.0,
+      115.0,
+    );
+    if (travel.abs() < threshold || speed * travel < -45000) return;
+    final direction = travel;
     final next = direction < 0 ? DiaryKind.dream : DiaryKind.life;
     if (next != _kind) {
       Haptics.select();
@@ -425,11 +424,25 @@ class _DiaryScreenState extends State<DiaryScreen>
                                         ),
                                         child: _DiaryEntryCard(
                                           entry: entry,
+                                          expanded: _expanded.contains(
+                                            entry.id,
+                                          ),
+                                          onExpand: () => setState(() {
+                                            if (!_expanded.add(entry.id)) {
+                                              _expanded.remove(entry.id);
+                                            }
+                                          }),
                                           onTap: () => _editEntry(entry),
                                           onTogglePin: () =>
                                               _toggle(entry, entries),
-                                          onDelete: () =>
-                                              _deleteWithUndo(entry),
+                                          onDelete: () async {
+                                            if (await confirmDiaryDelete(
+                                                  context,
+                                                ) &&
+                                                mounted) {
+                                              await _deleteWithUndo(entry);
+                                            }
+                                          },
                                         ),
                                       ),
                                     ),
@@ -861,12 +874,16 @@ class _DiaryEntryCard extends StatelessWidget {
     required this.entry,
     required this.onTap,
     required this.onTogglePin,
+    required this.expanded,
+    required this.onExpand,
     required this.onDelete,
   });
 
   final DiaryEntry entry;
   final VoidCallback onTap;
   final VoidCallback onTogglePin;
+  final bool expanded;
+  final VoidCallback onExpand;
   final VoidCallback onDelete;
 
   static const _months = <String>[
@@ -915,6 +932,7 @@ class _DiaryEntryCard extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
+          onLongPress: onExpand,
           borderRadius: Radii.lgAll,
           child: Ink(
             decoration: BoxDecoration(
@@ -988,32 +1006,35 @@ class _DiaryEntryCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: Spacing.xs),
-                  TiltLabel(
-                    stable: true,
-                    child: Text(
-                      entry.displayTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                  AnimatedSize(
+                    alignment: Alignment.topLeft,
+                    duration: const Duration(milliseconds: 510),
+                    curve: Curves.easeInOutSine,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TiltLabel(
+                          stable: true,
+                          child: Text(
+                            entry.displayTitle,
+                            maxLines: expanded ? null : 2,
+                            overflow: expanded
+                                ? TextOverflow.clip
+                                : TextOverflow.ellipsis,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontSize: 22,
+                              height: 1.22,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        if (entry.body.isNotEmpty) ...[
+                          const SizedBox(height: 7),
+                          _EntryText(body: entry.body, expanded: expanded),
+                        ],
+                      ],
                     ),
                   ),
-                  if (entry.body.trim().isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    TiltLabel(
-                      stable: true,
-                      child: Text(
-                        entry.body.trimLeft().characters.take(320).toString(),
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: cs.onSurface.withValues(alpha: 0.84),
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-                  ],
                   if (entry.tags.isNotEmpty) ...[
                     const SizedBox(height: Spacing.sm),
                     Wrap(
@@ -1051,4 +1072,89 @@ class _DiaryEntryCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _EntryText extends StatelessWidget {
+  const _EntryText({required this.body, required this.expanded});
+  final String body;
+  final bool expanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodyLarge?.copyWith(
+      fontSize: 18,
+      height: 1.43,
+      color: theme.colorScheme.onSurface.withValues(alpha: .84),
+    );
+    // Avoid laying out hundreds of thousands of characters in one paragraph.
+    if (expanded && body.length > 6000) {
+      return _LongReadingPane(body: body, style: style);
+    }
+    return TiltLabel(
+      stable: true,
+      child: Text(
+        expanded ? body : body.trimLeft().characters.take(640).toString(),
+        maxLines: expanded ? null : 6,
+        overflow: expanded ? TextOverflow.clip : TextOverflow.ellipsis,
+        style: style,
+      ),
+    );
+  }
+}
+
+class _LongReadingPane extends StatefulWidget {
+  const _LongReadingPane({required this.body, this.style});
+  final String body;
+  final TextStyle? style;
+  @override
+  State<_LongReadingPane> createState() => _LongReadingPaneState();
+}
+
+class _LongReadingPaneState extends State<_LongReadingPane> {
+  final chunks = <String>[];
+  late Iterator<String> source;
+  bool done = false;
+  void reset() {
+    chunks.clear();
+    source = widget.body.characters.iterator;
+    done = false;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    reset();
+  }
+
+  @override
+  void didUpdateWidget(_LongReadingPane old) {
+    super.didUpdateWidget(old);
+    if (old.body != widget.body) reset();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: MediaQuery.sizeOf(context).height * .55,
+    child: ListView.builder(
+      primary: false,
+      padding: EdgeInsets.zero,
+      itemBuilder: (_, i) {
+        while (!done && chunks.length <= i) {
+          final part = StringBuffer();
+          while (part.length < 2400) {
+            if (!source.moveNext()) {
+              done = true;
+              break;
+            }
+            final c = source.current;
+            part.write(c);
+            if (part.length >= 1800 && c.trim().isEmpty) break;
+          }
+          if (part.isNotEmpty) chunks.add(part.toString());
+        }
+        return i < chunks.length ? Text(chunks[i], style: widget.style) : null;
+      },
+    ),
+  );
 }

@@ -11,14 +11,22 @@ void main() {
       final service = DiaryService.inMemory();
       final tags = ['👩‍🚀' * 30, for (var i = 1; i < 15; i++) 'tag$i'];
       final entry = await service.addEntry(
-        title: 'Сон', body: '', tags: tags, mood: DiaryMood.calm,
+        title: 'Сон',
+        body: '',
+        tags: tags,
+        mood: DiaryMood.calm,
       );
       await expectLater(
         service.updateEntry(entry.copyWith(tags: [...tags, 'лишний'])),
         throwsArgumentError,
       );
       await expectLater(
-        service.addEntry(title: 'x', body: '', tags: ['ю' * 31], mood: DiaryMood.calm),
+        service.addEntry(
+          title: 'x',
+          body: '',
+          tags: ['ю' * 31],
+          mood: DiaryMood.calm,
+        ),
         throwsArgumentError,
       );
       expect(service.entries.single.tags, tags);
@@ -108,6 +116,68 @@ void main() {
   });
 
   group('DiaryScreen', () {
+    testWidgets(
+      'long press expands, short swipe stays, both deletes require confirmation',
+      (tester) async {
+        final service = DiaryService.inMemory();
+        final body = ('Длинная запись ' * 60).trimRight();
+        await service.addEntry(
+          title: 'Океан',
+          body: body,
+          mood: DiaryMood.calm,
+        );
+        await tester.pumpWidget(
+          MaterialApp(home: DiaryScreen(service: service)),
+        );
+        await tester.pumpAndSettle();
+        await tester.drag(find.text('Жизнь').first, const Offset(-65, 0));
+        await tester.pumpAndSettle();
+        expect(service.selectedKind, DiaryKind.life);
+        await tester.longPress(find.text('Океан'));
+        await tester.pumpAndSettle();
+        expect(find.text(body), findsOneWidget);
+        await tester.longPress(find.text('Океан'));
+        await tester.pumpAndSettle();
+        expect(find.text(body), findsNothing);
+        await tester.tap(find.byTooltip('Удалить'));
+        await tester.pumpAndSettle();
+        expect(find.text('Удалить запись?'), findsOneWidget);
+        await tester.tap(find.text('Отмена'));
+        await tester.pumpAndSettle();
+        expect(service.totalCount, 1);
+        await tester.tap(find.text('Океан'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Удалить запись'));
+        await tester.pumpAndSettle();
+        expect(find.text('Удалить запись?'), findsOneWidget);
+        await tester.tap(find.text('Удалить').last);
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pumpAndSettle();
+        expect(service.totalCount, 0);
+        await tester.pump(const Duration(seconds: 6));
+        await tester.pumpAndSettle();
+      },
+    );
+
+    test('a second pin stays below the first even after editing', () async {
+      final service = DiaryService.inMemory();
+      final a = await service.addEntry(
+        title: 'A',
+        body: '',
+        mood: DiaryMood.calm,
+      );
+      final b = await service.addEntry(
+        title: 'B',
+        body: '',
+        mood: DiaryMood.calm,
+      );
+      await service.togglePin(a.id);
+      await service.togglePin(b.id);
+      await service.updateEntry(service.entries.first.copyWith(title: 'AA'));
+      expect(service.entries.map((e) => e.title), ['AA', 'B']);
+      expect(DiaryEntry.fromJson(service.entries.last.toJson()).pinOrder, 2);
+    });
     testWidgets('swipe persists kind and pinning moves rows without a jump', (
       tester,
     ) async {

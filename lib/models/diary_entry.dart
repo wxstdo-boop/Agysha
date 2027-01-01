@@ -43,6 +43,7 @@ class DiaryEntry {
     required this.mood,
     required this.tags,
     required this.pinned,
+    this.pinOrder = 0,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -58,6 +59,7 @@ class DiaryEntry {
   final DiaryMood mood;
   final List<String> tags;
   final bool pinned;
+  final int pinOrder;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -81,6 +83,7 @@ class DiaryEntry {
     DiaryMood? mood,
     List<String>? tags,
     bool? pinned,
+    int? pinOrder,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -92,6 +95,7 @@ class DiaryEntry {
       mood: mood ?? this.mood,
       tags: tags ?? this.tags,
       pinned: pinned ?? this.pinned,
+      pinOrder: pinOrder ?? this.pinOrder,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -105,6 +109,7 @@ class DiaryEntry {
     'mood': mood.name,
     'tags': tags,
     'pinned': pinned,
+    'pinOrder': pinOrder,
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
   };
@@ -130,6 +135,7 @@ class DiaryEntry {
       mood: DiaryMood.fromName(json['mood'] as String?),
       tags: List<String>.unmodifiable(tags),
       pinned: json['pinned'] == true,
+      pinOrder: (json['pinOrder'] as num?)?.toInt() ?? 0,
       createdAt: created,
       updatedAt: updated,
     );

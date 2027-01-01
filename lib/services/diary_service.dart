@@ -58,7 +58,8 @@ class DiaryService extends ChangeNotifier {
       throw ArgumentError('На запись можно добавить до 15 тегов');
     }
     for (final tag in tags) {
-      if (tag.characters.length > DiaryEntry.maxTagLength && !old.contains(tag)) {
+      if (tag.characters.length > DiaryEntry.maxTagLength &&
+          !old.contains(tag)) {
         throw ArgumentError('Название тега длиннее 30 символов');
       }
     }
@@ -88,7 +89,11 @@ class DiaryService extends ChangeNotifier {
     final copy = List<DiaryEntry>.from(_entries)
       ..sort((a, b) {
         if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
-        return b.createdAt.compareTo(a.createdAt);
+        if (a.pinned && a.pinOrder != b.pinOrder) {
+          return a.pinOrder.compareTo(b.pinOrder);
+        }
+        final date = b.createdAt.compareTo(a.createdAt);
+        return date == 0 ? b.id.compareTo(a.id) : date;
       });
     return _sorted = List<DiaryEntry>.unmodifiable(copy);
   }
@@ -200,6 +205,9 @@ class DiaryService extends ChangeNotifier {
 
   Future<void> forceSave() => _save();
 
+  int _nextPinOrder() =>
+      _entries.fold<int>(0, (n, e) => e.pinned ? max(n, e.pinOrder) : n) + 1;
+
   String _nextId() {
     final now = DateTime.now().microsecondsSinceEpoch;
     final salt = Random().nextInt(0xFFFF).toRadixString(16);
@@ -228,6 +236,7 @@ class DiaryService extends ChangeNotifier {
         tags.map((t) => t.trim()).where((t) => t.isNotEmpty).toSet(),
       ),
       pinned: pinned,
+      pinOrder: pinned ? _nextPinOrder() : 0,
       createdAt: now,
       updatedAt: now,
     );
@@ -244,7 +253,15 @@ class DiaryService extends ChangeNotifier {
     if (idx == -1) return;
     _validate(updated.title, updated.body);
     _validateTags(updated.tags, _entries[idx].tags);
-    _entries[idx] = updated.copyWith(updatedAt: DateTime.now());
+    final current = _entries[idx];
+    _entries[idx] = updated.copyWith(
+      updatedAt: DateTime.now(),
+      pinOrder: !updated.pinned
+          ? 0
+          : current.pinned
+          ? current.pinOrder
+          : _nextPinOrder(),
+    );
     notifyListeners();
     await _save();
   }
@@ -254,7 +271,10 @@ class DiaryService extends ChangeNotifier {
     final idx = _entries.indexWhere((e) => e.id == id);
     if (idx == -1) return;
     final current = _entries[idx];
-    _entries[idx] = current.copyWith(pinned: !current.pinned);
+    _entries[idx] = current.copyWith(
+      pinned: !current.pinned,
+      pinOrder: current.pinned ? 0 : _nextPinOrder(),
+    );
     notifyListeners();
     await _save();
   }
