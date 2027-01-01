@@ -1154,6 +1154,19 @@ class _AiChatBodyState extends State<_AiChatBody>
   /// он скакал на каждом переборе провайдеров, а порой залипал, когда
   /// пользователь уже ничего не писал.
 
+  // Preview immediately while the double-tap recognizer is deciding.
+  // Only the confirmed single tap may actually erase the history.
+  late final AnimationController _clearPreview = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 315),
+  );
+  void _previewClear(PointerUpEvent event) {
+    if (_messages.isEmpty || _editingTurn || _callActive || _clearCtrl.isAnimating) return;
+    _clearPreview.forward().whenComplete(() {
+      if (mounted && !_clearCtrl.isAnimating) _clearPreview.reverse();
+    });
+  }
+
   // Плавная очистка чата: список гаснет, потом стирается.
   late final AnimationController _clearCtrl = AnimationController(
     vsync: this,
@@ -1622,6 +1635,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     _callUi.dispose();
     _chatDisposed.complete();
     _deleteClock.dispose();
+    _clearPreview.dispose();
     _clearCtrl.dispose();
     _dotsWatch?.cancel();
     _dotsCtrl.dispose();
@@ -3707,7 +3721,9 @@ class _AiChatBodyState extends State<_AiChatBody>
     // пишем пустой список сразу, в общей очереди записей.
     _historyCache = <AiMessage>[];
     unawaited(AiGuideService.markChatCleared().then((_) => _clearHistory()));
-    _clearCtrl.forward(from: 0).then((_) {
+    final start = .23 * _clearPreview.value;
+    _clearPreview.reset();
+    _clearCtrl.forward(from: start).then((_) {
       if (!mounted) return;
       setState(() {
         _retiredSlots = 0;
@@ -3858,13 +3874,14 @@ class _AiChatBodyState extends State<_AiChatBody>
     required ColorScheme cs,
     required bool isDark,
   }) {
-    return SmoothTooltip(
+    final button = SmoothTooltip(
       message: tooltip,
       preferredAbove: false,
       waitDuration: const Duration(milliseconds: 300),
       child: PressScale(
         pressedScale: 0.88,
-        enabled: onDoubleTap == null || _messages.isNotEmpty,
+        pressTint: onDoubleTap == null ? null : cs.primary,
+        pressTintRadius: BorderRadius.circular(32),
         minTapProgress: onDoubleTap == null ? 0 : .64,
         enableTilt: true,
         duration: Duration(milliseconds: onDoubleTap == null ? 180 : 105),
@@ -3895,8 +3912,11 @@ class _AiChatBodyState extends State<_AiChatBody>
               customBorder: const CircleBorder(),
               splashColor: cs.primary.withValues(alpha: 0.085),
               highlightColor: cs.primary.withValues(alpha: 0.045),
-              onTap: onDoubleTap != null && _messages.isEmpty ? null : onTap,
-              onDoubleTap: _messages.isEmpty ? null : onDoubleTap,
+              onTap: onTap,
+              onDoubleTap: _messages.isEmpty || onDoubleTap == null ? null : () {
+                _clearPreview.reverse();
+                onDoubleTap();
+              },
               child: Padding(
                 padding: const EdgeInsets.all(7),
                 child: IconTheme(
@@ -3909,6 +3929,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         ),
       ),
     );
+    return onDoubleTap == null ? button : Listener(onPointerUp: _previewClear, child: button);
   }
 
   @override
@@ -4114,9 +4135,9 @@ class _AiChatBodyState extends State<_AiChatBody>
                 removeBottom: true,
                 child: RepaintBoundary(
                   child: AnimatedBuilder(
-                    animation: _clearCtrl,
+                    animation: Listenable.merge([_clearCtrl, _clearPreview]),
                     builder: (context, child) =>
-                        Opacity(opacity: 1.0 - _clearCtrl.value, child: child),
+                        Opacity(opacity: (1.0 - _clearCtrl.value - .23 * _clearPreview.value).clamp(0.0, 1.0), child: child),
                     // Stack: лента ВСЕГДА на месте, подсказка поверх с
                     // AnimatedOpacity. БЕЗ AnimatedSwitcher — при стирании чата
                     // и при первом сообщении не мигает (не было двойного fade

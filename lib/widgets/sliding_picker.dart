@@ -60,7 +60,7 @@ class _SlidingPickerState<T> extends State<SlidingPicker<T>>
   late final PageSpring _spring = PageSpring(
     vsync: this,
     controller: _ctrl,
-    stiffness: widget.matchDrag ? 177 : 238,
+    stiffness: widget.matchDrag ? 270 : 238,
     onSettled: widget.matchDrag ? _applySettledPage : null,
     dampingRatio: 1.0,
   );
@@ -132,6 +132,10 @@ class _SlidingPickerState<T> extends State<SlidingPicker<T>>
       if (item != widget.selected ||
           (_pendingSelect != null && _pendingSelect != i)) {
         setState(() => _pendingSelect = i);
+      }
+      if (item != widget.selected && _lastAppliedIndex != i) {
+        _lastAppliedIndex = i;
+        widget.onChanged(item);
       }
       _animateTo(i);
       return;
@@ -441,7 +445,7 @@ class _CategoryPhysics extends PageScrollPhysics {
       _CategoryPhysics(parent: buildParent(ancestor));
   @override
   SpringDescription get spring =>
-      SpringDescription.withDampingRatio(mass: 1, stiffness: 177, ratio: 1);
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 270, ratio: 1);
   @override
   double get maxFlingVelocity => 1250;
 }

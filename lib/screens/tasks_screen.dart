@@ -88,8 +88,8 @@ class _TasksScreenState extends State<TasksScreen>
   // percentage of its height. Tall rows and short rows share one motion.
   late final AnimationController _reveal = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 315),
-    reverseDuration: const Duration(milliseconds: 185),
+    duration: const Duration(milliseconds: 255),
+    reverseDuration: const Duration(milliseconds: 95),
     value: 1,
   );
   late final Animation<double> _categoryFade = Tween<double>(
@@ -1286,8 +1286,8 @@ class _TasksScreenState extends State<TasksScreen>
         enableTilt: true,
         liquidCard: true,
         matchTiltTiming: true,
-        duration: const Duration(milliseconds: 445),
-        releaseDuration: const Duration(milliseconds: 635),
+        duration: const Duration(milliseconds: 550),
+        releaseDuration: const Duration(milliseconds: 765),
         child: Builder(
           builder: (context) => Card(
             key: ValueKey(task.id),

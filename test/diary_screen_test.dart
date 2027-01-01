@@ -7,6 +7,28 @@ import 'package:agysha/services/diary_service.dart';
 
 void main() {
   group('DiaryService', () {
+    test(
+      'limits allow 80,000 entries and the longest permitted text',
+      () async {
+        final service = DiaryService.inMemory();
+        final long = await service.addEntry(
+          title: 'я' * 100,
+          body: 'б' * 800000,
+          mood: DiaryMood.calm,
+        );
+        expect(long.body.length, 800000);
+        for (var i = 1; i < 80000; i++) {
+          await service.addEntry(title: 'x', body: '', mood: DiaryMood.calm);
+        }
+        expect(service.totalCount, 80000);
+        await expectLater(
+          service.addEntry(title: 'extra', body: '', mood: DiaryMood.calm),
+          throwsStateError,
+        );
+        expect(service.totalCount, 80000);
+        service.dispose();
+      },
+    );
     test('adds, pins, updates, deletes and restores entries', () async {
       final service = DiaryService.inMemory();
 
@@ -23,6 +45,27 @@ void main() {
       );
 
       expect(service.totalCount, 2);
+      final legacy = first.toJson()..remove('kind');
+      expect(DiaryEntry.fromJson(legacy).kind, DiaryKind.life);
+      expect(
+        DiaryEntry.fromJson(
+          first.copyWith(kind: DiaryKind.dream).toJson(),
+        ).kind,
+        DiaryKind.dream,
+      );
+      expect(
+        () =>
+            service.addEntry(title: 'а' * 101, body: '', mood: DiaryMood.calm),
+        throwsArgumentError,
+      );
+      expect(
+        () => service.addEntry(
+          title: '',
+          body: 'а' * 800001,
+          mood: DiaryMood.calm,
+        ),
+        throwsArgumentError,
+      );
       expect(service.currentStreakDays, 1);
       expect(service.entriesThisWeek, 2);
 
@@ -48,42 +91,77 @@ void main() {
   });
 
   group('DiaryScreen', () {
-    testWidgets('renders empty state and existing entries with mood filter', (
+    testWidgets('editor creates a dream with a custom tag without autofocus', (
       tester,
     ) async {
       final service = DiaryService.inMemory();
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: DiaryScreen(service: service),
-        ),
-      );
+      await tester.pumpWidget(MaterialApp(home: DiaryScreen(service: service)));
+      await tester.tap(find.text('Новая запись'));
       await tester.pump();
-
-      expect(find.text('Дневник'), findsOneWidget);
-      expect(find.text('Страницы пока чисты'), findsOneWidget);
-
-      await service.addEntry(
-        title: 'Утренний фокус',
-        body: 'Всё идёт по плану.',
-        mood: DiaryMood.focused,
-        tags: ['фокус'],
-      );
-      await service.addEntry(
-        title: 'Вечернее спокойствие',
-        body: 'Хороший день.',
-        mood: DiaryMood.calm,
-      );
+      await tester.pump(const Duration(milliseconds: 550));
+      final fields = find.byType(TextField);
+      expect(fields, findsNWidgets(3));
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(tester.widget<TextField>(fields.first).maxLength, 100);
+      expect(tester.widget<TextField>(fields.at(1)).maxLength, 800000);
+      await tester.tap(find.text('Сновидения').last);
+      await tester.enterText(fields.first, 'Полёт');
+      await tester.enterText(fields.at(1), 'Вижу море');
+      await tester.enterText(fields.last, 'море');
+      await tester.tap(find.byIcon(Icons.add_rounded).last);
       await tester.pump();
-
-      expect(find.text('Утренний фокус'), findsOneWidget);
-      expect(find.text('Вечернее спокойствие'), findsOneWidget);
-
-      await tester.tap(find.text('В потоке').first);
+      await tester.pump(const Duration(milliseconds: 420));
+      expect(find.text('#море'), findsOneWidget);
+      final save = find.text('Сохранить в дневник');
+      await tester.ensureVisible(save);
       await tester.pump();
-
-      expect(find.text('Утренний фокус'), findsOneWidget);
-      expect(find.text('Вечернее спокойствие'), findsNothing);
+      await tester.tap(save);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(service.entries.single.kind, DiaryKind.dream);
+      expect(service.entries.single.tags, ['море']);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 6));
     });
+
+    testWidgets(
+      'renders empty state and existing entries with life and dreams',
+      (tester) async {
+        final service = DiaryService.inMemory();
+
+        await tester.pumpWidget(
+          MaterialApp(home: DiaryScreen(service: service)),
+        );
+        await tester.pump();
+
+        expect(find.text('Дневник'), findsOneWidget);
+        expect(find.text('Страницы пока чисты'), findsOneWidget);
+
+        await service.addEntry(
+          title: 'Утренний фокус',
+          kind: DiaryKind.dream,
+          body: 'Всё идёт по плану.',
+          mood: DiaryMood.focused,
+          tags: ['фокус'],
+        );
+        await service.addEntry(
+          title: 'Вечернее спокойствие',
+          body: 'Хороший день.',
+          mood: DiaryMood.calm,
+        );
+        await tester.pump();
+
+        expect(find.text('Утренний фокус'), findsNothing);
+        expect(find.text('Вечернее спокойствие'), findsOneWidget);
+
+        await tester.tap(find.text('Сновидения').first);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 190));
+        await tester.pump(const Duration(milliseconds: 420));
+
+        expect(find.text('Утренний фокус'), findsOneWidget);
+        expect(find.text('Вечернее спокойствие'), findsNothing);
+      },
+    );
   });
 }

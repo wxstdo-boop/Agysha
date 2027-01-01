@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
 import '../utils/motion_prefs.dart';
+import 'tilt_surface.dart';
 
 /// Свайп-удаление влево: карточка едет 1:1 за пальцем, а красная плашка
 /// ПРОЯВЛЯЕТСЯ по ходу жеста.
@@ -262,7 +263,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     final gap = _move.value - _dragTarget;
     if (gap > 0 && (_move.isAnimating || gap * _cardWidth > 18) &&
         !MotionPrefs.shouldReduceMotion) {
-      _move.animateTo(_dragTarget, duration: _scaled(140 + 240 * gap),
+      _move.animateTo(_dragTarget, duration: _scaled(275 + 270 * gap),
           curve: Curves.easeOutCubic);
     } else {
       _move.value = _dragTarget;
@@ -329,7 +330,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     // Ease away from the release point and settle without a hard stop.
     _move.animateTo(
       0,
-      duration: _scaled(460 + 170 * p),
+      duration: _scaled(520 + 170 * p),
       curve: Curves.easeInOutSine,
     );
   }
@@ -376,6 +377,12 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
           animation: Listenable.merge([_move, _resize]),
           builder: (context, _) {
             final p = _move.value;
+            // Drive both deformation and return from the same distance.
+            // A reversal never starts a second animation or resets the pose.
+            final pull = MotionPrefs.shouldReduceMotion || MediaQuery.disableAnimationsOf(context)
+                ? 0.0
+                 : .023 * Curves.easeInOutSine.transform((p / .32).clamp(0.0, 1.0)) *
+                    Curves.easeInOutSine.transform(((1 - p) / .32).clamp(0.0, 1.0));
             return SwipeToDeleteScope(
               isSwiping: p > 0.002,
               child: GestureDetector(
@@ -406,15 +413,18 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
                           : Opacity(
                               opacity: _collapsing
                                   ? (1 - _resizeT.value).clamp(0.0, 1.0)
-                                  : 1.0,
-                              child: _buildBackground(context, p),
+                                  : Curves.easeOutSine.transform((p / .06).clamp(0.0,1.0)),
+                              child: _buildBackground(context, p, pull),
                             ),
                     ),
                     // Свой слой: при драге меняется только смещение
                     // отрисованной карточки, а не перерисовка стекла и
                     // фона за ней — на слабом железе это и давало рывки.
-                    Transform.translate(
-                      offset: Offset(-p * _cardWidth, 0),
+                    TiltSurface(
+                      sharedPress: true,
+                      transform: Matrix4.identity()
+                        ..setTranslationRaw(-p * _cardWidth, 0, 0)
+                        ..scaleByDouble(1 + pull, 1 - .46 * pull, 1, 1),
                       child: RepaintBoundary(
                         child: widget.child,
                       ),
@@ -483,9 +493,13 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     );
   }
 
-  Widget _buildBackground(BuildContext context, double p) {
+  Widget _buildBackground(BuildContext context, double p, double pull) {
     final opacity = (0.40 + 0.60 * p).clamp(0.0, 1.0);
-    final revealed = (p.clamp(0.0, 1.0) * _cardWidth).clamp(0.0, _cardWidth);
+    // Scale about the outer centre moves the painted right edge by
+    // this amount. Keep the red action flush, including asymmetric insets.
+    final right = widget.inset.resolve(TextDirection.ltr).right;
+    final extension = pull * (_width / 2 - right);
+    final revealed = (p * _cardWidth - extension).clamp(0.0, _cardWidth);
     if (revealed < 0.5) return const SizedBox.shrink();
 
     // Красный фон удаления со скруглением по радиусу карточки,

@@ -121,10 +121,10 @@ class PressScale extends StatefulWidget {
   final bool liquidCard;
   final bool matchTiltTiming;
 
-  /// Use the slower PIN-key tilt and a small directional stretch.
+  /// Use the slower PIN-key tilt.
   final bool softTilt;
 
-  /// A PIN-style key stretches its glass separately from the glyph.
+  /// A background layer behind a label or icon.
   final Widget? keySurface;
 
   /// Move only the backing plate, keeping selection anchors in screen space.
@@ -133,8 +133,7 @@ class PressScale extends StatefulWidget {
   /// Finish the tilt pulse even on a short tap.
   final bool completeTapTilt;
 
-  /// Keep wide message backgrounds inside the chat while allowing the
-  /// keyboard caps to use their full stretch.
+  /// Stretch of a message background when its label stays fixed.
   final double surfaceStretch;
 
   /// Give a scroll gesture priority over continuing to deform a pressed row.
@@ -405,7 +404,7 @@ class _PressScaleState extends State<PressScale> {
     _swipeCtrl = AnimationController(
       vsync: _vsync,
       value: 1.0,
-      duration: const Duration(milliseconds: 280),
+      duration: Duration(milliseconds: widget.liquidCard ? 440 : 280),
     );
     _swipeAnim = CurvedAnimation(
       parent: _swipeCtrl,
@@ -637,7 +636,7 @@ class _PressScaleState extends State<PressScale> {
         DateTime.now().difference(released) < widget.repeatGuard) {
       return;
     }
-    if (_swipeCtrl.value < 1.0) _swipeCtrl.forward();
+    if (_swipeCtrl.value < 1.0 || _swipeCtrl.isAnimating) _swipeCtrl.forward();
     _downPos = e.localPosition;
     if (widget.liquidCard) {
       final size = context.size;
@@ -828,15 +827,13 @@ class _PressScaleState extends State<PressScale> {
         if (_tintCtrl.isAnimating) _tintCtrl.stop();
         _swipeCtrl.reverse();
       } else {
-        // Свайп закончился. Если палец уже не на карточке, отдача не
-        // нужна: обнуляем её, пока `_swipeAnim` в нуле (сброс невидим), и
-        // возвращаем только наклон — иначе при отпускании карточка
-        // «подпрыгивала» бы нажатой. Держим палец — возвращаем обе кривые.
-        if (!_pointerDown && _ctrl.value > 0) {
-          _ctrl.stop();
-          _ctrl.value = 0;
-          _tintCtrl.stop();
-          _tintCtrl.value = 0;
+        // A short swipe can end while the press is still visible. Finish
+        // fading it instead of zeroing the controller during build.
+        if (!_pointerDown) {
+          _tiltFade.reverse();
+          _ctrl.duration = widget.releaseDuration ?? widget.duration;
+          _ctrl.reverse();
+          _tintCtrl.reverse();
         } else if (_ctrl.value > 0) {
           if (widget.enableTilt) _tiltFade.forward();
           // Свайп отменили, палец всё ещё на карточке — рампа тона
@@ -854,7 +851,7 @@ class _PressScaleState extends State<PressScale> {
             });
           }
         }
-        _swipeCtrl.forward();
+        if (_pointerDown || (_ctrl.isDismissed && _tintCtrl.isDismissed)) _swipeCtrl.forward();
       }
     }
     // Самолечение залипшей отдачи: палец уже не на элементе, но вдавливание
@@ -915,11 +912,14 @@ class _PressScaleState extends State<PressScale> {
           if (v > 0 &&
               !MotionPrefs.shouldReduceMotion &&
               !(MediaQuery.maybeDisableAnimationsOf(context) ?? false)) {
-            applyPressStretch(
-              glass,
-              _tiltNotifier.value,
-              widget.surfaceStretch * v,
-            );
+            if (fixed) {
+              // A centred hold also expands the backing plate. Keep the
+              // paragraph and selection handles outside its transform.
+              final direction = _tiltNotifier.value;
+              final amount = widget.surfaceStretch * v;
+              glass.scaleByDouble(1 + amount * .64, 1 + amount * .85, 1, 1);
+              applyPressStretch(glass, direction, amount * .72);
+            }
           }
           final plate = Transform(
             key: const ValueKey('key_glass'),
@@ -1076,7 +1076,7 @@ class _PressScaleState extends State<PressScale> {
         if (s != 1 || depth != 0) {
           matrix.scaleByDouble(s - depth, s - depth, 1.0, 1.0);
         }
-        if (tiltActive && widget.elasticEdges && surface == null && !widget.tiltDepthOnly &&
+        if (tiltActive && widget.liquidCard && widget.elasticEdges && surface == null && !widget.tiltDepthOnly &&
             !widget.artworkPerspective && s < 1) {
           // Give straight edges a smaller pull than the corners. The
           // spring-filtered contact point keeps the stretch continuous.
@@ -1315,7 +1315,7 @@ class PressTintBehind extends StatelessWidget {
                       colors: [
                         tint.withValues(alpha: strength * smooth),
                         tint.withValues(alpha: strength * smooth * .54),
-                        tint.withValues(alpha: 0),
+                        tint.withValues(alpha: strength * smooth * .21),
                       ],
                     ),
                   ),

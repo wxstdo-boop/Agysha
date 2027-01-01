@@ -769,8 +769,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
             // Мягкий мягкий разгон — фон набухает, а не вспыхивает.
             liquidCard: true,
             matchTiltTiming: true,
-            duration: const Duration(milliseconds: 445),
-            releaseDuration: const Duration(milliseconds: 635),
+            duration: const Duration(milliseconds: 550),
+            releaseDuration: const Duration(milliseconds: 765),
             // Тап ловим на ВСЕЙ карточке, а не только на правой колонке с
             // временем: раньше левая половина (ручка переноса, переключатель,
             // зазоры) не открывала будильник, и владелец читал это как

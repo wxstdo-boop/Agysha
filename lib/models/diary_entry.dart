@@ -1,5 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+enum DiaryKind {
+  life('Жизнь', Icons.eco_rounded),
+  dream('Сновидения', Icons.nights_stay_rounded);
+
+  const DiaryKind(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
 /// Настроение записи в дневнике «Атараксия».
 enum DiaryMood {
   calm('Спокойно', Icons.spa_rounded, Color(0xFF9F83FF)),
@@ -27,6 +36,7 @@ enum DiaryMood {
 /// Запись личного дневника, хранимая локально в зашифрованном виде.
 class DiaryEntry {
   const DiaryEntry({
+    this.kind = DiaryKind.life,
     required this.id,
     required this.title,
     required this.body,
@@ -37,6 +47,9 @@ class DiaryEntry {
     required this.updatedAt,
   });
 
+  static const maxTitle = 100;
+  static const maxBody = 800000;
+  final DiaryKind kind;
   final String id;
   final String title;
   final String body;
@@ -50,7 +63,8 @@ class DiaryEntry {
   String get displayTitle {
     final trimmed = title.trim();
     if (trimmed.isNotEmpty) return trimmed;
-    for (final line in body.split('\n')) {
+    for (final line
+        in body.trimLeft().characters.take(120).toString().split('\n')) {
       final t = line.trim();
       if (t.isNotEmpty) return t;
     }
@@ -58,6 +72,7 @@ class DiaryEntry {
   }
 
   DiaryEntry copyWith({
+    DiaryKind? kind,
     String? id,
     String? title,
     String? body,
@@ -68,6 +83,7 @@ class DiaryEntry {
     DateTime? updatedAt,
   }) {
     return DiaryEntry(
+      kind: kind ?? this.kind,
       id: id ?? this.id,
       title: title ?? this.title,
       body: body ?? this.body,
@@ -80,6 +96,7 @@ class DiaryEntry {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
+    'kind': kind.name,
     'id': id,
     'title': title,
     'body': body,
@@ -93,11 +110,18 @@ class DiaryEntry {
   factory DiaryEntry.fromJson(Map<String, dynamic> json) {
     final rawTags = json['tags'];
     final tags = rawTags is List
-        ? rawTags.whereType<String>().map((t) => t.trim()).where((t) => t.isNotEmpty).toList()
+        ? rawTags
+              .whereType<String>()
+              .map((t) => t.trim())
+              .where((t) => t.isNotEmpty)
+              .toList()
         : const <String>[];
-    final created = DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now();
-    final updated = DateTime.tryParse(json['updatedAt'] as String? ?? '') ?? created;
+    final created =
+        DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now();
+    final updated =
+        DateTime.tryParse(json['updatedAt'] as String? ?? '') ?? created;
     return DiaryEntry(
+      kind: json['kind'] == 'dream' ? DiaryKind.dream : DiaryKind.life,
       id: json['id'] as String? ?? created.microsecondsSinceEpoch.toString(),
       title: json['title'] as String? ?? '',
       body: json['body'] as String? ?? '',

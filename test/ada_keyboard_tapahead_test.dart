@@ -60,8 +60,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 95));
       expect(scale(), inExclusiveRange(.94, .995));
-      expect(surface().entry(0, 0), inExclusiveRange(1.001, 1.14));
-      expect(surface().entry(1, 1), lessThan(1));
+      expect(surface().isIdentity(), isTrue);
       final same = await tester.startGesture(seam - const Offset(2, 0));
       final adjacent = await tester.startGesture(seam + const Offset(1, 0));
       await first.up();

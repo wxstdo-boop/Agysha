@@ -481,16 +481,16 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                 // только вдавливается, но и живо наклоняется в сторону пальца.
                 // Раньше здесь был SmoothHover — уменьшение без 3D, и проверки
                 // заметно выбивались из остального приложения.
-                pressedScale: 0.96,
+                pressedScale: 0.963,
                 liquidCard: true,
                 matchTiltTiming: true,
-                duration: const Duration(milliseconds: 445),
-                releaseDuration: const Duration(milliseconds: 635),
+                duration: const Duration(milliseconds: 550),
+                releaseDuration: const Duration(milliseconds: 765),
                 curve: Curves.easeInOutSine,
                 smoothPressOverlay: true,
                 softTilt: true,
                 enableTilt: true,
-                maxTiltAngle: 0.26,
+                deferToChildPress: true,
                 child: Card(
                   key: ValueKey(check.id),
                   elevation: 0,
@@ -506,6 +506,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                   ),
                   child: PressTintBehind(
                     radius: BorderRadius.circular(20),
+                    child: Padding(
                     padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
                     // Долгое зажатие карточки — редактирование (кнопка-
                     // карандаш справа убрана).
@@ -638,6 +639,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                         ],
                       ),
                     ),
+                  ),
                   ),
                 ),
               ),
