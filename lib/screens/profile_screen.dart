@@ -43,6 +43,7 @@ import '../widgets/smooth_typing.dart';
 import '../widgets/windowed_column.dart';
 import '../utils/app_sheet_style.dart';
 import '../utils/page_transitions.dart';
+import 'diary_screen.dart';
 import 'wallet_screen.dart';
 
 // Экран разбит на part-файлы по подсистемам: сам экран остаётся здесь,
@@ -1727,7 +1728,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           leading: const BackButtonTooltip(),
           centerTitle: true,
           actions: [
-            for (final (violet, label) in const [(true, 'Бесполезная Атараксия'), (false, 'AGYЛЁК для P2P')])
+            for (final (violet, label) in const [(true, 'Дневник · Атараксия'), (false, 'AGYЛЁК для P2P')])
             Padding(
               padding: EdgeInsets.only(right: violet ? 0 : Spacing.sm),
               child: SmoothTooltip(
@@ -1780,7 +1781,12 @@ class _ProfileScreenState extends State<ProfileScreen>
                   ),
                     child: IconButton(
                       onPressed: () {
-                        if (violet) return;
+                        if (violet) {
+                          Navigator.of(context).push(
+                            profileRoute<void>(const DiaryScreen()),
+                          );
+                          return;
+                        }
                         Navigator.of(context).push(
                           profileRoute<void>(const WalletScreen()),
                         );

@@ -67,6 +67,7 @@ import 'services/timer_service.dart';
 import 'services/prefs.dart';
 import 'services/nutrition_service.dart';
 import 'services/profile_service.dart';
+import 'services/diary_service.dart';
 import 'services/score_service.dart';
 import 'services/ada_call_history.dart';
 import 'services/ai_guide_service.dart';
