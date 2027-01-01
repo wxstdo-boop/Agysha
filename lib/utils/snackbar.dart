@@ -593,9 +593,9 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                 const SizedBox(width: 8),
                 Expanded(
                   child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 320),
-                    switchInCurve: Curves.easeInOutCubic,
-                    switchOutCurve: Curves.easeInOutCubic,
+                    duration: const Duration(milliseconds: 450),
+                    switchInCurve: Curves.easeInOutSine,
+                    switchOutCurve: Curves.easeInOutSine,
                     // ВАЖНО: текст прижат ВЛЕВО и в стопке остаётся
                     // только предыдущий вариант.
                     layoutBuilder: (current, previous) => Stack(
@@ -607,25 +607,10 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                         ?current,
                       ],
                     ),
-                    transitionBuilder: (child, anim) {
-                      final slide =
-                          Tween<Offset>(
-                            begin: const Offset(0.018, 0),
-                            end: Offset.zero,
-                          ).animate(
-                            CurvedAnimation(
-                              parent: anim,
-                              curve: Curves.easeOutCubic,
-                              reverseCurve: Curves.easeInCubic,
-                            ),
-                          );
-                      return ClipRect(
-                        child: SlideTransition(
-                          position: slide,
-                          child: FadeTransition(opacity: anim, child: child),
-                        ),
-                      );
-                    },
+                    transitionBuilder: (child, anim) => FadeTransition(
+                      opacity: anim,
+                      child: child,
+                    ),
                     child: Text(
                       _message,
                       key: ValueKey(_message),

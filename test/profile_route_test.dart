@@ -41,6 +41,8 @@ void main() {
   test('профиль содержит кнопку кошелька для P2P', () {
     final profile = File('lib/screens/profile_screen.dart').readAsStringSync();
     expect(profile, contains('profile_wallet_button'));
+    expect(profile, contains('profile_ataraxia_button'));
+    expect(profile, contains('Бесполезная Атараксия'));
     expect(profile, contains('AGYЛЁК для P2P'));
     expect(profile, contains('profileRoute<void>(const WalletScreen())'));
   });

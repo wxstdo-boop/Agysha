@@ -465,8 +465,8 @@ void main() {
             )
             .image!,
     };
-    expect(sprites.values.map((image) => image.width), everyElement(inInclusiveRange(169, 170)));
-    expect(sprites.values.map((image) => image.height), everyElement(inInclusiveRange(169, 170)));
+    expect(sprites.values.map((image) => image.width), everyElement(inInclusiveRange(194, 195)));
+    expect(sprites.values.map((image) => image.height), everyElement(inInclusiveRange(194, 195)));
     await tester.tapAt(tester.getCenter(find.byKey(const ValueKey('one'))));
     expect(taps, 1);
 

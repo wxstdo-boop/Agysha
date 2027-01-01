@@ -133,6 +133,22 @@ void main() {
         tester.getTopLeft(find.text(label, findRichText: true)).dy,
         closeTo(y, 1),
       );
+      // At the oldest message the viewport must not shift on any frame
+      // while the two newest rows are removed.
+      for (var i = 0; i < 4; i++) {
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+        await tester.pump();
+      }
+      final first = find.text('Сообщение из истории номер 0', findRichText: true);
+      final top = tester.getTopLeft(first).dy;
+      await tester.tap(clear);
+      await tester.pump(const Duration(milliseconds: 85));
+      await tester.tap(clear);
+      for (var i = 0; i < 32; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 15)));
+        await tester.pump(const Duration(milliseconds: 36));
+        expect(tester.getTopLeft(first).dy, closeTo(top, 1));
+      }
       scroll.jumpTo(0);
       await tester.pump();
       expect(latest, findsNothing);

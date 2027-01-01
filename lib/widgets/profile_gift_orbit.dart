@@ -277,9 +277,9 @@ class _ProfileOrbitArtworkState extends State<ProfileOrbitArtwork> {
     super.didChangeDependencies();
     // Headroom for the existing orbit's maximum 1.10x scale. Align the
     // requested dimensions to device pixels without cropping a fuzzy edge.
-    final ratio = (MediaQuery.devicePixelRatioOf(context) * 1.36).clamp(
+    final ratio = (MediaQuery.devicePixelRatioOf(context) * 1.56).clamp(
       1.0,
-      5.0,
+      6.0,
     );
     final targetRatio = (_extent * ratio).ceil() / _extent;
     if (_ratio == targetRatio) return;

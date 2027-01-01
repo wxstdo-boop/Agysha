@@ -247,7 +247,7 @@ class CategoryPill extends StatelessWidget {
         color: categoryPlate(cs, selected ? 1 : 0),
         shape: StadiumBorder(
           side: BorderSide(
-            width: CategoryChip.borderWidth,
+            width: 2.4,
             color: Color.lerp(
               ink.withValues(alpha: 0.20),
               cs.primary.withValues(alpha: 0.55),
@@ -256,17 +256,21 @@ class CategoryPill extends StatelessWidget {
           ),
         ),
       ),
-      child: Text(
-        label,
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.visible,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: ink.withValues(alpha: .82),
-          fontSize: 15,
-          height: 1.25,
-          fontWeight: FontWeight.w600,
+      child: TiltLabel(
+        stable: true,
+        doubleSample: true,
+        child: Text(
+          label,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.visible,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: ink.withValues(alpha: .82),
+            fontSize: 15,
+            height: 1.25,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );

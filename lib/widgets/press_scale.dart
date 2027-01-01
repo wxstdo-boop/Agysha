@@ -115,6 +115,7 @@ class PressScale extends StatefulWidget {
 
   /// Projective tilt for artwork only, never for a surface with labels.
   final bool artworkPerspective;
+  final bool matchTiltTiming;
 
   /// Use the slower PIN-key tilt and a small directional stretch.
   final bool softTilt;
@@ -210,6 +211,7 @@ class PressScale extends StatefulWidget {
     this.pressedOpacity = 1.0,
     this.enableTilt = true,
     this.artworkPerspective = false,
+    this.matchTiltTiming = false,
     this.softTilt = false,
     this.keySurface,
     this.completeTapTilt = false,
@@ -402,9 +404,9 @@ class _PressScaleState extends State<PressScale> {
     _tiltFade =
         AnimationController(
           vsync: _vsync,
-          duration: Duration(milliseconds: widget.softTilt ? 215 : 175),
+          duration: widget.matchTiltTiming ? widget.duration : Duration(milliseconds: widget.softTilt ? 215 : 175),
           reverseDuration:
-              widget.artworkPerspective && widget.reflection != null
+              widget.matchTiltTiming || (widget.artworkPerspective && widget.reflection != null)
               ? (widget.releaseDuration ?? widget.duration)
               : Duration(milliseconds: widget.softTilt ? 440 : 350),
         )..addStatusListener((status) {
@@ -985,8 +987,9 @@ class _PressScaleState extends State<PressScale> {
             !(MediaQuery.maybeDisableAnimationsOf(context) ?? false) &&
             tiltFade > 0.001 &&
             currentTilt != Offset.zero;
-        final tiltMatrix = Matrix4.identity();
+        late final Matrix4 tiltMatrix;
         if (tiltActive) {
+          tiltMatrix = Matrix4.identity();
           // Угол зависит ТОЛЬКО от силы наклона (tiltFade), а не от прогресса
           // нажатия: свайп гасит нажатие мгновенно, но наклон уходит плавно.
           final angle = widget.maxTiltAngle * tiltFade;
@@ -1030,7 +1033,18 @@ class _PressScaleState extends State<PressScale> {
         // переставала сжиматься. Общая матрица решает оба движения разом:
         // сначала масштаб, затем перспектива и поворот.
         final matrix = Matrix4.identity();
-        matrix.scaleByDouble(s, s, 1.0, 1.0);
+        // Sink the touched corner further into the surface, retaining a
+        // rigid face and the same text sampling throughout the press.
+        final corner = tiltActive && !widget.tiltDepthOnly && !widget.artworkPerspective
+            ? (currentTilt.dx * currentTilt.dy).abs() * tiltFade
+            : 0.0;
+        final depth = (1 - s).clamp(0.0, .085) * corner * .32;
+        if (depth > 0) {
+          matrix.setTranslationRaw(-currentTilt.dx * depth * 65, -currentTilt.dy * depth * 48, 0);
+        }
+        if (s != 1 || depth != 0) {
+          matrix.scaleByDouble(s - depth, s - depth, 1.0, 1.0);
+        }
         if (tiltActive) {
           matrix.multiply(tiltMatrix);
         }

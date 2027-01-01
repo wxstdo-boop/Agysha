@@ -926,6 +926,39 @@ class _AiChatBody extends StatefulWidget {
   State<_AiChatBody> createState() => _AiChatBodyState();
 }
 
+// A reversed list normally holds its offset from the latest bubble. When
+// deleting at the opposite end, preserve the reader's distance from the
+// *oldest* row as the extent contracts, before painting each frame.
+class _HistoryAnchorPhysics extends ScrollPhysics {
+  const _HistoryAnchorPhysics(this.deleting, {super.parent});
+  final bool Function() deleting;
+
+  @override
+  _HistoryAnchorPhysics applyTo(ScrollPhysics? ancestor) =>
+      _HistoryAnchorPhysics(deleting, parent: buildParent(ancestor));
+
+  @override
+  double adjustPositionForNewDimensions({
+    required ScrollMetrics oldPosition,
+    required ScrollMetrics newPosition,
+    required bool isScrolling,
+    required double velocity,
+  }) {
+    if (deleting() && !isScrolling && velocity == 0 &&
+        oldPosition.extentAfter < 1 && oldPosition.extentBefore > 0 &&
+        !oldPosition.outOfRange &&
+        oldPosition.viewportDimension == newPosition.viewportDimension &&
+        newPosition.maxScrollExtent.isFinite &&
+        newPosition.maxScrollExtent < oldPosition.maxScrollExtent) {
+      return newPosition.maxScrollExtent;
+    }
+    return super.adjustPositionForNewDimensions(
+      oldPosition: oldPosition, newPosition: newPosition,
+      isScrolling: isScrolling, velocity: velocity,
+    );
+  }
+}
+
 class _AiChatBodyState extends State<_AiChatBody>
     with WidgetsBindingObserver, TickerProviderStateMixin {
   static const _historyKey = 'ai_chat_history';
@@ -2170,6 +2203,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   bool _editingTurn = false;
   int? _regenerating;
   final _deleting = <String>{};
+  late final _anchorPhysics = _HistoryAnchorPhysics(() => _deleting.isNotEmpty || _retiredSlots > 0);
 
   // A reverse SliverList loses the layout offset of its first cached row
   // if earlier, unmounted children change index. Keep only zero-size slots
@@ -2195,7 +2229,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   // the same clock. A timer could remove a half-open row on a slow frame.
   late final _deleteClock = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 470),
+    duration: const Duration(milliseconds: 590),
   );
   late final _deleteVisibility = ReverseAnimation(
     _deleteClock.drive(CurveTween(curve: Curves.easeInOutSine)),
@@ -2354,6 +2388,9 @@ class _AiChatBodyState extends State<_AiChatBody>
     final pendingQuestion = AdaTurns.active.value;
     if (_busy || _preparingSend || AdaTurns.busy) {
       // A late response must not recreate its deleted question.
+      if (_busy && _scrollCtrl.hasClients && _scrollCtrl.offset > 1) {
+        _retiredSlots++;
+      }
       adaChatGeneration++;
       AdaTurns.invalidate();
       _dotsCtrl.stop();
@@ -3879,6 +3916,9 @@ class _AiChatBodyState extends State<_AiChatBody>
     final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final latestReply = AdaTurns.latestReply(_messages);
+    // Build at most one lookup for the mounted rows of this list revision.
+    // Avoid re-scanning the full chat for every bubble on each rebuild.
+    Map<(int, bool), int>? rowIndexes;
     // Тело чата НЕ читает viewInsets: клавиатуру обслуживает лёгкая
     // оболочка _AiChatSheet. Здесь — только содержимое, которое
     // пересобирается по собственным setState, а не при каждом кадре
@@ -4099,6 +4139,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                               onTap: _collapseKeyboard,
                               child: ListView.builder(
                                 controller: _scrollCtrl,
+                                physics: _anchorPhysics,
                                 // reverse:true — индекс 0 это НИЗ чата: открытие сразу
                                 // показывает последние сообщения, никаких прыжков.
                                 reverse: true,
@@ -4125,22 +4166,17 @@ class _AiChatBodyState extends State<_AiChatBody>
                                 // пересоздавала пузыри и мигала при отправке,
                                 // появлении ответа и повторе.
                                 findChildIndexCallback: (key) {
-                                  if (key is! ValueKey<String>) return null;
-                                  if (key.value == 'typing_slot') {
+                                  if (key == const ValueKey('typing_slot')) {
                                     return _busy ? 0 : null;
                                   }
-                                  final m = RegExp(
-                                    r'^msg_(\d+)_(true|false)$',
-                                  ).firstMatch(key.value);
-                                  if (m == null) return null;
-                                  final ts = int.tryParse(m.group(1)!);
-                                  if (ts == null) return null;
-                                  final isUser = m.group(2) == 'true';
-                                  final mi = _messages.indexWhere(
-                                    (msg) =>
-                                        msg.ts == ts && msg.isUser == isUser,
-                                  );
-                                  if (mi < 0) return null;
+                                  if (key is! ValueKey<(int?, bool)>) return null;
+                                  final index = rowIndexes ??= {
+                                    for (var i = _messages.length - 1; i >= 0; i--)
+                                      if (_messages[i].ts != null)
+                                        (_messages[i].ts!, _messages[i].isUser): i,
+                                  };
+                                  final mi = index[key.value];
+                                  if (mi == null) return null;
                                   return _retiredSlots +
                                       _messages.length -
                                       1 -
@@ -4204,9 +4240,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                                       : null;
                                   final canRegenerate =
                                       !m.isUser && mi == latestReply;
-                                  final bubbleKey = ValueKey(
-                                    'msg_${m.ts}_${m.isUser}',
-                                  );
+                                  final bubbleKey = ValueKey((m.ts, m.isUser));
                                   if (m.isCallSummary) {
                                     if (animate &&
                                         !MotionPrefs.shouldReduceMotion &&
@@ -4220,9 +4254,13 @@ class _AiChatBodyState extends State<_AiChatBody>
                                         child: _AdaCallRecord(message: m),
                                       );
                                     }
-                                    return _AdaCallRecord(
+                                    final removing = _deleting.isNotEmpty &&
+                                        _deleting.contains(AiChatStore.identity(m));
+                                    final visibility = removing ? _deleteVisibility : const AlwaysStoppedAnimation<double>(1);
+                                    return SizeTransition(
                                       key: bubbleKey,
-                                      message: m,
+                                      sizeFactor: visibility,
+                                      child: FadeTransition(opacity: visibility, child: _AdaCallRecord(message: m)),
                                     );
                                   }
                                   final deleting =
