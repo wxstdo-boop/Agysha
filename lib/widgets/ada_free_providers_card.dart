@@ -12,6 +12,7 @@ class AdaFreeProvidersCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return PressScale(
+      liquidCard: true,
       pressedOpacity: 1.0,
       child: Container(
         key: const ValueKey('ada_free_card'),

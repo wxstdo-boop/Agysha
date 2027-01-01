@@ -1266,14 +1266,15 @@ class _SearchResultReveal extends StatelessWidget {
 }
 
 Widget _settingsCardMotion(Widget card) => PressScale(
+  liquidCard: true,
   pressedScale: .966,
   softTilt: true,
   maxTiltAngle: .16,
   deferToChildPress: true,
   minTapProgress: .32,
   curve: Curves.easeInOutSine,
-  duration: const Duration(milliseconds: 220),
-  releaseDuration: const Duration(milliseconds: 360),
+  duration: const Duration(milliseconds: 315),
+  releaseDuration: const Duration(milliseconds: 510),
   child: card,
 );
 

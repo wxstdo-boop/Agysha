@@ -1005,6 +1005,7 @@ class InlineKeyboardHandle extends StatelessWidget {
         curve: Curves.easeOutCubic,
         releaseCurve: Curves.easeOutCubic,
         smoothPressOverlay: true,
+        keyStretch: true,
         surfaceStretch: 0.07,
         repeatGuard: Duration.zero,
         keySurface: DecoratedBox(
@@ -1220,6 +1221,7 @@ class _KeyState extends State<_Key> {
         ),
       ),
       pressedScale: 0.935,
+      keyStretch: true,
       surfaceStretch: .13,
       softTilt: true,
       duration: const Duration(milliseconds: 210),
@@ -1366,6 +1368,7 @@ class _CaseGlyph extends StatelessWidget {
         ),
       ),
       pressedScale: 0.935,
+      keyStretch: true,
       surfaceStretch: .13,
       softTilt: true,
       duration: const Duration(milliseconds: 210),

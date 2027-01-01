@@ -262,7 +262,7 @@ class _Big extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
+    return liquidPanel(Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       decoration: BoxDecoration(
@@ -302,7 +302,7 @@ class _Big extends StatelessWidget {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 

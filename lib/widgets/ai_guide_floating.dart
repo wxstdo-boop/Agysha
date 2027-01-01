@@ -1029,7 +1029,8 @@ class _MiniBubble extends StatelessWidget {
           releaseDuration:const Duration(milliseconds:630),
           minTapProgress: .4,
           softTilt: true,
-          surfaceStretch: .07,
+          surfaceStretch: .19,
+          pressOverlay: pressTintOverlay(BorderRadius.circular(13), strength: .11),
           scrollAxis: Axis.vertical,
           keySurface: DecoratedBox(
             decoration: BoxDecoration(

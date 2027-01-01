@@ -101,6 +101,8 @@ class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
         children: [
           PressScale(
             pressedScale: .89,
+            keyStretch: true,
+            surfaceStretch: .21,
             minTapProgress: .62,
             curve: Curves.easeOutCubic,
             releaseCurve: Curves.easeInOutSine,

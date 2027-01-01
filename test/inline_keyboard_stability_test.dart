@@ -139,9 +139,9 @@ void main() {
     );
     expect(glass, findsOneWidget);
     expect(
-      tester.widget<Transform>(glass).transform.isIdentity(),
-      isTrue,
-      reason: 'стекло и буква наклоняются вместе без растяжения',
+      tester.widget<Transform>(glass).transform.entry(0, 0),
+      inExclusiveRange(1, 1.12),
+      reason: 'подложка тянется отдельно от буквы',
     );
     await gesture.up();
     await tester.pumpAndSettle();

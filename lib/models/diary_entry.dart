@@ -47,6 +47,8 @@ class DiaryEntry {
     required this.updatedAt,
   });
 
+  static const maxTags = 15;
+  static const maxTagLength = 30;
   static const maxTitle = 100;
   static const maxBody = 800000;
   final DiaryKind kind;

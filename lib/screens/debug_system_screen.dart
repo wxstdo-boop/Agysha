@@ -1,3 +1,4 @@
+import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import 'dart:async';
 import 'dart:io';
@@ -234,7 +235,7 @@ class _DebugSystemScreenState extends State<DebugSystemScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          Card(
+          liquidPanel(Card(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
             ),
@@ -284,7 +285,7 @@ class _DebugSystemScreenState extends State<DebugSystemScreen> {
                 );
               },
             ),
-          ),
+          )),
           const SizedBox(height: 16),
           Center(
             child: TiltLabel(
@@ -311,7 +312,7 @@ class _DebugSystemScreenState extends State<DebugSystemScreen> {
     required String title,
     required List<(String, String)> rows,
   }) {
-    return Card(
+    return liquidPanel(Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -363,7 +364,7 @@ class _DebugSystemScreenState extends State<DebugSystemScreen> {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 

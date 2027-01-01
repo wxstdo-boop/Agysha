@@ -106,6 +106,7 @@ class _Card extends StatelessWidget {
     final surface = DecoratedBox(decoration: decoration, child: card);
     if (!pressable) return surface;
     return PressScale(
+      liquidCard: true,
       deferToChildPress: true,
       enableTilt: tilt,
       softTilt: true,

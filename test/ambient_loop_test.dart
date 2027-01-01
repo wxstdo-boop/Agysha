@@ -54,7 +54,7 @@ class _Vsync extends TickerProvider {
 
 void main() {
   testWidgets(
-    'декор ограничен 30 Гц, при перелистывании с оптимизацией 20 Гц',
+    'декор приостанавливается при перелистывании и возвращается к 30 Гц',
     (tester) async {
       final initial = PerfPrefs.active;
       addTearDown(() => PerfPrefs.enabled.value = initial);
@@ -77,7 +77,9 @@ void main() {
 
       expect(await sample(), inInclusiveRange(28, 31));
       PerfPrefs.enabled.value = true;
-      expect(await sample(paging: true), inInclusiveRange(18, 21));
+      // One tick may already be queued from the preceding stationary frame.
+      expect(await sample(paging: true), inInclusiveRange(0, 1));
+      expect(await sample(paging: true), 0);
       expect(await sample(), inInclusiveRange(27, 31));
     },
   );

@@ -229,6 +229,8 @@ class _DiaryScreenState extends State<DiaryScreen>
     showBeautifulSnackBar(
       context,
       message: 'Запись удалена',
+      duration: const Duration(seconds: 5),
+      groupKey: 'diary-delete',
       icon: Icons.delete_outline_rounded,
       iconColor: _violetCore,
       actionLabel: 'Отменить',
@@ -287,7 +289,7 @@ class _DiaryScreenState extends State<DiaryScreen>
               onHorizontalDragStart: (_) => _distance = 0,
               onHorizontalDragUpdate: (d) {
                 _distance += d.delta.dx;
-                _drag.value = (_distance * .13).clamp(-25.0, 25.0);
+                _drag.value = 50 * _distance / (160 + _distance.abs());
               },
               onHorizontalDragEnd: (d) => _endSwipe(d.primaryVelocity ?? 0),
               onHorizontalDragCancel: () {
@@ -298,7 +300,7 @@ class _DiaryScreenState extends State<DiaryScreen>
                 valueListenable: _drag,
                 builder: (_, x, child) => TweenAnimationBuilder<double>(
                   tween: Tween(end: x),
-                  duration: Duration(milliseconds: x == 0 ? 320 : 75),
+                  duration: Duration(milliseconds: x == 0 ? 540 : 93),
                   curve: Curves.easeOutCubic,
                   child: child,
                   builder: (_, t, content) =>

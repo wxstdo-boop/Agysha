@@ -1,3 +1,4 @@
+import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -114,7 +115,7 @@ class DebugErrorsScreen extends StatelessWidget {
                     final accent = entry.critical
                         ? colors.error
                         : colors.onSurfaceVariant;
-                    return Card(
+                    return liquidPanel(Card(
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                       ),
@@ -189,7 +190,7 @@ class DebugErrorsScreen extends StatelessWidget {
                           ],
                         ),
                       ),
-                    );
+                    ));
                   },
                 ),
         );

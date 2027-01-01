@@ -1749,7 +1749,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                   releaseCurve: Curves.easeInOutSine,
                   maxTiltAngle: .21,
                   softTilt: true,
-                  surfaceStretch: .095,
+                  keyStretch: true,
+                  minTapProgress: .57,
+                  surfaceStretch: .22,
                   trackOverlappingPointers: true,
                   smoothPressOverlay: true,
                   keySurface: DecoratedBox(

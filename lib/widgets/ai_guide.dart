@@ -945,6 +945,9 @@ class _HistoryAnchorPhysics extends ScrollPhysics {
     required double velocity,
   }) {
     if (deleting() && !isScrolling && velocity == 0 &&
+        // Old metrics can still describe the oldest row after the reader
+        // has moved. Never pull a new reading position back to that edge.
+        (oldPosition.pixels - newPosition.pixels).abs() < 1 &&
         oldPosition.extentAfter < 1 && oldPosition.extentBefore > 0 &&
         !oldPosition.outOfRange &&
         oldPosition.viewportDimension == newPosition.viewportDimension &&

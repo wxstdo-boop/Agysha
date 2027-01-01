@@ -119,6 +119,7 @@ void showBeautifulSnackBar(
       visible.mounted &&
       !visible.isLeaving &&
       visible.hasAction == wantsAction &&
+      (_activeSnackGroup == 'diary-delete') == (groupKey == 'diary-delete') &&
       visible.isUpdate == (groupKey == 'update')) {
     visible.updateContent(
       message,
@@ -138,7 +139,11 @@ void showBeautifulSnackBar(
   _lastSnackMessage = message;
   _activeSnackGroup = groupKey;
 
-  final theme = Theme.of(context);
+  final base = Theme.of(context);
+  final theme = groupKey == 'diary-delete'
+      ? base.copyWith(colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF7852D4), brightness: base.brightness))
+      : base;
   final colorScheme = theme.colorScheme;
 
   void insert() {

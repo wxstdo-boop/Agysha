@@ -23,7 +23,7 @@ class DebugDiagnosticsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
+    return liquidPanel(Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       clipBehavior: Clip.antiAlias,
       child: Padding(
@@ -73,7 +73,7 @@ class DebugDiagnosticsCard extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ));
   }
 
   Future<void> _playSound(BuildContext context) async {
