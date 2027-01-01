@@ -148,6 +148,13 @@ void main() {
     // Задачи с этой категорией тоже переименуются
     await svc.add(Task(id: 't1', title: 'Задача', category: 'Новая'));
     expect(svc.tasks.first.category, 'Новая');
+    expect(await svc.renameCategory('Новая', '.01'), isTrue);
+    expect(await svc.renameCategory('.01', ' .01 '), isTrue);
+    expect(svc.tasks.first.category, '.01');
+    expect(svc.categories, ['.01']);
+    expect(await svc.addCategory('Другая'), isTrue);
+    expect(await svc.renameCategory('Другая', '.01'), isFalse);
+    expect(await svc.renameCategory('.01', '🦊12345678901.01'), isTrue);
   });
 
   test('categories: removeCategory снимает с задач и удаляет', () async {

@@ -105,7 +105,9 @@ class ProfileDrop extends StatelessWidget {
           foregroundPainter: _LiquidRim(shape, color, photo: radius != null),
           child: ClipPath(
             clipper: shape,
-            clipBehavior: amount == 0 ? Clip.none : Clip.antiAlias,
+            // The orbit emblem extends outside its circular rim. Even a
+            // subpixel scroll during a hold used to crop the petals.
+            clipBehavior: radius == null || amount == 0 ? Clip.none : Clip.antiAlias,
             child: image,
           ),
         );

@@ -195,12 +195,12 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
       label: Translations.t('categoryName', context),
       maxLength: 15,
     );
-    if (newName != null && newName.isNotEmpty && mounted) {
+    if (newName != null && newName.isNotEmpty && newName != oldName && mounted) {
       final renamed = await _taskSvc.renameCategory(oldName, newName);
       if (!mounted) return;
       if (renamed) {
         setState(() => _category = newName);
-      } else {
+      } else if (_taskSvc.categories.contains(newName)) {
         showBeautifulSnackBar(
           context,
           message: Translations.t('categoryExists', context),

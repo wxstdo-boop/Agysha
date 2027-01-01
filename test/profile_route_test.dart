@@ -145,7 +145,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 550));
     await tester.pump();
-    final footer = find.text('Powered by MetaMask🫶');
+    final footer = find.text('Powered by MetaMask Embedded Wallets🫶');
     await tester.scrollUntilVisible(footer, 200, scrollable: walletScroll);
     expect(footer, findsOneWidget);
     expect(find.textContaining('интеграция планируется'), findsNothing);

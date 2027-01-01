@@ -226,7 +226,17 @@ class MainActivity : AudioServiceActivity() {
     override fun onStop() {
         walletGravity.visible(false)
         adaCallActivityVisible = false
+        // The embedding sets FlutterView to GONE on stop. Keep its layout
+        // while hidden so Recents does not collapse and remeasure the
+        // attached SurfaceView. The embedding restores visibility on start.
+        val retainedView = if (isRealme && Build.VERSION.SDK_INT >= 34) {
+            findViewById<android.view.View>(io.flutter.embedding.android.FlutterActivity.FLUTTER_VIEW_ID)
+                ?.takeIf { it.visibility == android.view.View.VISIBLE }
+        } else null
         super.onStop()
+        if (retainedView != null && retainedView.visibility == android.view.View.GONE) {
+            retainedView.visibility = android.view.View.INVISIBLE
+        }
         if (!adaOverLock) return
         adaOverLock = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
