@@ -496,8 +496,17 @@ class _ForgeScreenState extends State<ForgeScreen>
   Future<void> _restoreChat() async {
     final saved = await ForgeChatStore.load();
     if (!mounted || saved.isEmpty) return;
+    // Пока читалась история, пользователь мог успеть написать и получить
+    // ответ: эти реплики уже в списке и в файле — не дублируем их, а старую
+    // историю ставим перед ними.
+    final known = <String>{for (final m in _messages) _chatKey(m)};
+    final older = [
+      for (final m in saved)
+        if (known.add(_chatKey(m))) m,
+    ];
+    if (older.isEmpty) return;
     setState(() {
-      _messages.addAll(saved);
+      _messages.insertAll(0, older);
       _animateFrom = _messages.length;
     });
     // Лента раскрывается вместе с блоком чата; встаём в низ одним прыжком
@@ -671,6 +680,9 @@ class _ForgeScreenState extends State<ForgeScreen>
       iconColor: failure == null ? null : Colors.orange,
     );
   }
+
+  /// Ключ реплики для сравнения истории с тем, что уже в списке.
+  static String _chatKey(ForgeChatMessage m) => '${m.ts}|${m.isUser}|${m.text}';
 
   /// Добавляет реплику и держит историю в пределах [ForgeChatStore.maxMessages]:
   /// 1000 последних сообщений — это и потолок контекста для модели.
