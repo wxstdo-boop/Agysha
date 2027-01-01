@@ -392,9 +392,11 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
       builder: (ctx) => AlertDialog(
         title: Text(Translations.t('renameSound', context, 'Rename sound')),
         content: SmoothTyping(
+          smoothCursor: true,
           style: editorStyle(context, size: 18),
           controller: ctrl,
           builder: (style) => TextField(
+            showCursor: !SmoothTyping.animatedCaret(context),
             selectionControls: SmoothTyping.balls(context),
             style: style,
             cursorOpacityAnimates: true,

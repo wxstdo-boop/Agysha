@@ -197,21 +197,27 @@ class _BankCountState extends AnimatedWidgetBaseState<_BankCount> {
       label: '${widget.label}: ${widget.count}',
       excludeSemantics: true,
       child: RepaintBoundary(
-        child: Text.rich(
-          TextSpan(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              TextSpan(text: '${widget.label}:'),
-              TextSpan(
-                text: ' ',
-                style: TextStyle(
-                  wordSpacing:
-                      _digit * (3 - value.toString().length).clamp(0, 2) / 2,
+              Text('${widget.label}: ', maxLines: 1),
+              SizedBox(
+                width: (_digit * 3).ceilToDouble() + 1,
+                child: Center(
+                  key: ValueKey('count-${widget.label}'),
+                  child: Text(
+                    '$value',
+                    style: digits,
+                    maxLines: 1,
+                    softWrap: false,
+                  ),
                 ),
               ),
-              TextSpan(text: '$value', style: digits),
             ],
           ),
-          maxLines: 1,
         ),
       ),
     );

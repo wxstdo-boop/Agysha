@@ -642,9 +642,9 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
         alignment: Alignment.center,
         transform: Matrix4.identity()
           ..setEntry(3, 2, 0.0014)
-          ..rotateY(angle),
-        child: Transform.scale(
-          scale: scale,
+          ..rotateY(angle)
+          ..scaleByDouble(scale, scale, 1, 1),
+        child: RepaintBoundary(
           child: Opacity(
             opacity: opacity,
             child: IgnorePointer(
@@ -682,7 +682,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                       behavior: HitTestBehavior.opaque,
                       onTap: () => _tapChamber(index),
                       child: Container(
-                        clipBehavior: Clip.antiAlias,
+                        clipBehavior: Clip.none,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(radius),
                           gradient: LinearGradient(

@@ -465,8 +465,8 @@ void main() {
             )
             .image!,
     };
-    expect(sprites.values.map((image) => image.width), everyElement(inInclusiveRange(137, 138)));
-    expect(sprites.values.map((image) => image.height), everyElement(inInclusiveRange(137, 138)));
+    expect(sprites.values.map((image) => image.width), everyElement(inInclusiveRange(169, 170)));
+    expect(sprites.values.map((image) => image.height), everyElement(inInclusiveRange(169, 170)));
     await tester.tapAt(tester.getCenter(find.byKey(const ValueKey('one'))));
     expect(taps, 1);
 
@@ -542,7 +542,7 @@ void main() {
     expect(giftTaps, 1);
   });
 
-  testWidgets('reduced motion and pointer hold keep the gift still and tappable', (
+  testWidgets('holding slows a tappable gift, reduced motion stops it', (
     tester,
   ) async {
     var taps = 0;
@@ -550,8 +550,12 @@ void main() {
     final token = find.byKey(_token);
     final start = tester.getCenter(token);
     final gesture = await tester.startGesture(start);
+    await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(tester.getCenter(token), start);
+    final held = tester.getCenter(token);
+    expect((held - start).distance, inExclusiveRange(.1, 8));
+    await tester.pump(const Duration(seconds: 1));
+    expect((tester.getCenter(token) - held).distance, inExclusiveRange(.1, 8));
     await gesture.up();
     expect(taps, 1);
     // Flutter establishes the ticker epoch on its first transient frame.

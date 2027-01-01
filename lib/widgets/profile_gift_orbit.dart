@@ -277,9 +277,9 @@ class _ProfileOrbitArtworkState extends State<ProfileOrbitArtwork> {
     super.didChangeDependencies();
     // Headroom for the existing orbit's maximum 1.10x scale. Align the
     // requested dimensions to device pixels without cropping a fuzzy edge.
-    final ratio = (MediaQuery.devicePixelRatioOf(context) * 1.10).clamp(
+    final ratio = (MediaQuery.devicePixelRatioOf(context) * 1.36).clamp(
       1.0,
-      4.0,
+      5.0,
     );
     final targetRatio = (_extent * ratio).ceil() / _extent;
     if (_ratio == targetRatio) return;
@@ -343,6 +343,7 @@ class _ProfileOrbitArtworkState extends State<ProfileOrbitArtwork> {
                   image: image,
                   fit: BoxFit.fill,
                   filterQuality: FilterQuality.medium,
+                  isAntiAlias: true,
                 ),
         ),
       ),
@@ -597,13 +598,15 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  void _syncPlayback() {
+  void _syncPlayback({double initialSpeed = 0}) {
     if (!_playbackAllowed) {
       _pausePlayback();
       _save();
       return;
     }
-    if (_contacts.isNotEmpty || _orbit.isAnimating || _restTimer != null) {
+    if (_orbit.isAnimating || _restTimer != null) return;
+    if (_contacts.isNotEmpty) {
+      _orbit.animateWith(_HeldOrbit(_orbit.value, initialSpeed));
       return;
     }
     final remaining = _goal - _orbit.value;
@@ -627,7 +630,9 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
         .animateTo(
           _goal,
           duration: Duration(milliseconds: millis),
-          curve: const _OrbitEase(),
+          curve: _OrbitEase(
+            (initialSpeed * millis / (1000 * remaining)).clamp(0.0, 2.0),
+          ),
         )
         .then<void>((_) {
           if (mounted) _syncPlayback();
@@ -639,24 +644,15 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
     if (_contacts.length != 1) return;
     final speed = _orbit.velocity;
     _pausePlayback();
-    // Brake within a small fraction of a token so the held gift stays under the finger.
-    final stop = (_orbit.value + (speed * .125).clamp(0, .009)).clamp(
-      _orbit.value,
-      math.max(_goal, _orbit.value),
-    );
-    if (stop > _orbit.value) {
-      _orbit.animateTo(
-        stop.toDouble(),
-        duration: const Duration(milliseconds: 375),
-        curve: Curves.decelerate,
-      );
-    }
+    _syncPlayback(initialSpeed: speed);
   }
 
   void _release(PointerEvent event) {
     if (!_contacts.remove(event.pointer) || _contacts.isNotEmpty) return;
+    final speed = _orbit.velocity;
     _orbit.stop();
-    _syncPlayback();
+    if (_goal - _orbit.value < .04) _goal = _orbit.value + _flight;
+    _syncPlayback(initialSpeed: speed);
   }
 
   @override
@@ -763,11 +759,31 @@ double _smootherStep(double value) {
   return t * t * t * (10 + t * (-15 + 6 * t));
 }
 
-class _OrbitEase extends Curve {
-  const _OrbitEase();
+class _HeldOrbit extends Simulation {
+  _HeldOrbit(this.start, this.speed);
+  final double start, speed;
+  static const drift = .006;
+  static const decay = 6.0;
 
   @override
-  double transformInternal(double t) => _smootherStep(t);
+  double x(double time) =>
+      start +
+      drift * time +
+      (speed - drift) * (1 - math.exp(-decay * time)) / decay;
+  @override
+  double dx(double time) => drift + (speed - drift) * math.exp(-decay * time);
+  @override
+  bool isDone(double time) => false;
+}
+
+class _OrbitEase extends Curve {
+  const _OrbitEase(this.slope);
+  final double slope;
+  @override
+  double transformInternal(double t) {
+    final u = 1 - t;
+    return _smootherStep(t) + slope * t * u * u * u * (1 + 3 * t);
+  }
 }
 
 class _OrbitProjection extends SingleChildRenderObjectWidget {

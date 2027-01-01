@@ -309,11 +309,19 @@ void main() {
         walletOperators.length +
         telegramWallets.length;
     await tester.pump(const Duration(milliseconds: 180));
-    final partial = find.textContaining(RegExp(r'^Всего: [0-9]{2}$'));
-    final anchor = tester.getTopLeft(partial.first);
+    final slot = find.byKey(const ValueKey('count-Всего'));
+    final partial = find.descendant(
+      of: slot,
+      matching: find.textContaining(RegExp(r'^[0-9]{2}$')),
+    );
+    final anchor = tester.getCenter(partial.first);
+    expect(anchor.dx, closeTo(tester.getCenter(slot).dx, .01));
     await tester.pumpAndSettle();
-    final button = find.text('Всего: $total');
-    expect(tester.getTopLeft(button), anchor);
+    final button = find.descendant(
+      of: find.byKey(const ValueKey('count-Всего')),
+      matching: find.text('$total'),
+    );
+    expect(tester.getCenter(button), anchor);
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(find.text('Кредитные рейтинги АКРА • выборочно'), findsOneWidget);
@@ -336,7 +344,13 @@ void main() {
     await tester.tap(find.byType(FilterChip));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 75));
-    expect(find.text('Найдено: $total'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('count-Найдено')),
+        matching: find.text('$total'),
+      ),
+      findsOneWidget,
+    );
     final moving = tester.getTopLeft(caption).dx;
     expect(width(), lessThan(originalWidth));
     expect(tester.getSize(caption).width, closeTo(layoutWidth, .01));
@@ -373,7 +387,22 @@ void main() {
               virtualCardApplications.containsKey(name),
         )
         .length;
-    expect(find.text('Найдено: $ratedOrLoyal'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('count-Найдено')),
+        matching: find.text('$ratedOrLoyal'),
+      ),
+      findsOneWidget,
+    );
+    final filteredSlot = find.byKey(const ValueKey('count-Найдено'));
+    final countInk = find.descendant(
+      of: filteredSlot,
+      matching: find.byType(Text),
+    );
+    expect(
+      tester.getCenter(countInk).dx,
+      closeTo(tester.getCenter(filteredSlot).dx, .01),
+    );
     await tester.tap(find.byType(FilterChip));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(caption).dx, closeTo(start, .1));
@@ -413,10 +442,27 @@ void main() {
           walletOperators.length +
           telegramWallets.length;
       await tester.pumpAndSettle();
-      expect(find.text('Всего: $total'), findsOneWidget);
-      await tester.tap(find.text('Всего: $total'));
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('count-Всего')),
+          matching: find.text('$total'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('count-Всего')),
+          matching: find.text('$total'),
+        ),
+      );
       await tester.pumpAndSettle();
-      expect(find.text('Найдено: $total'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('count-Найдено')),
+          matching: find.text('$total'),
+        ),
+        findsOneWidget,
+      );
       expect(find.byType(Scaffold), findsOneWidget);
       final list = find.byType(CustomScrollView);
       final scroll = tester
@@ -456,7 +502,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       await tester.enterText(field, 'алтайкапиталбанк');
       await tester.pumpAndSettle();
-      expect(find.text('Найдено: 1'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('count-Найдено')),
+          matching: find.text('1'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('ООО КБ Алтайкапиталбанк'), findsOneWidget);
       expect(find.text('Нет рейтинга'), findsNothing);
       expect(find.text('Без рейтинга'), findsNothing);
@@ -464,7 +516,13 @@ void main() {
       expect(find.text('Вывести'), findsNothing);
       await tester.enterText(find.byType(TextField), 'нет такого банка 847356');
       await tester.pumpAndSettle();
-      expect(find.text('Найдено: 0'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('count-Найдено')),
+          matching: find.text('0'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Ничего не найдено 🎃'), findsOneWidget);
     },
   );

@@ -367,6 +367,13 @@ class _SmoothTypingState extends State<SmoothTyping>
   /// Пересобирает список букв: вычитает общий префикс/суффикс и анимирует
   /// только реально изменившуюся середину.
   void _rebuild({required bool animate}) {
+    // Caret-only fields (PINs, keys) keep glyphs exclusively in EditableText.
+    if (!widget.enabled) {
+      _glyphs.clear();
+      _ghosts.clear();
+      _boxedText = '';
+      return;
+    }
     final newChars = widget.controller.text.characters.toList();
     final old = _glyphs;
     if (!animate) _boxedText = '';
@@ -582,10 +589,7 @@ class _SmoothTypingState extends State<SmoothTyping>
     // [DefaultSelectionStyle], а не `TextField.cursorColor`: последний
     // перебивает унаследованное значение, и плавность бы пропала.
     final caretBase = widget.cursorColor ?? theme.colorScheme.primary;
-    final follow =
-        widget.smoothCursor &&
-        widget.enabled &&
-        SmoothTyping.animatedCaret(context);
+    final follow = widget.smoothCursor && SmoothTyping.animatedCaret(context);
 
     // Дерево одинаковое в обоих режимах: поле всегда первый ребёнок Stack.
     // Иначе при переключении эффекта (например, «глазок» у ключа) поле
@@ -627,7 +631,7 @@ class _SmoothTypingState extends State<SmoothTyping>
               )
             else
               field,
-            if (widget.enabled)
+            if (widget.enabled || follow)
               Positioned.fill(
                 child: IgnorePointer(
                   child: RepaintBoundary(
@@ -814,6 +818,8 @@ class _CaretMotion {
     _viewport = Offset.zero & editable.size;
     final target = editable.getLocalRectForCaret(selection.extent);
     if (to != target) {
+      final previous = to;
+      final remaining = start + duration - now;
       final progress = phase(now);
       final speed = velocity(progress);
       final old = to == null ? target : position(progress);
@@ -822,17 +828,26 @@ class _CaretMotion {
       start = now;
       final diff = target.topLeft - old.topLeft;
       final rows = diff.dy.abs() / math.max(1.0, target.height);
+      final changedLine =
+          previous != null &&
+          (previous.top - target.top).abs() > target.height * .45;
       final wrap = rows > .45 && diff.dx.abs() > target.height;
-      duration = rows < .45
-          ? (diff.distance < .45 ? 0 : (editable.obscureText ? .19 : .145))
-          : wrap
-          ? .255
-          : .19 + .03 * (rows - 1).clamp(0.0, 4.0);
+      // Typing the next character or auto-scrolling mid-wrap must not
+      // restart a full cross-line flight on every frame.
+      if (previous != null && !changedLine && remaining > 0) {
+        duration = math.max(remaining, rows > .45 ? .115 : .085);
+      } else if (rows > .45) {
+        duration = (wrap ? .31 : .235) + .026 * (rows - 1).clamp(0.0, 4.0);
+      } else {
+        duration = diff.distance < .45
+            ? 0
+            : (editable.obscureText ? .19 : .135);
+      }
       tangent = Offset(slope(speed.dx, diff.dx), slope(speed.dy, diff.dy));
       if (duration > 0) tick();
     }
     final t = phase(now);
-    final visibility = blink + (1 - blink) * math.sin(t * math.pi);
+    final visibility = moving(now) ? 1.0 : blink;
     final rect = position(t).shift(origin);
     canvas.save();
     canvas.clipRect(origin & editable.size);
@@ -923,6 +938,11 @@ class _SmoothTypingPainter extends CustomPainter {
       Offset.zero,
     );
     if (!origin.isFinite) return;
+
+    if (glyphs.isEmpty && ghosts.isEmpty) {
+      drawCursor?.call(canvas, editable, origin);
+      return;
+    }
 
     // A masked controller can animate bullets, never the underlying input.
     if (editable.obscureText) {
@@ -1042,7 +1062,8 @@ class _SmoothTypingPainter extends CustomPainter {
               // left. Never sweep it across the intervening, unchanged text.
               // Font fallback and changing glyph metrics can move a baseline by
               // a few pixels without the word actually changing lines.
-              final sameLine = (previous.top - next.top).abs() < next.height * .5;
+              final sameLine =
+                  (previous.top - next.top).abs() < next.height * .5;
               g.acrossField = !sameLine && delta.dx.abs() > next.height;
               // При вставке нескольких строк предыдущая позиция может
               // оказаться далеко от новой. Не срезаем путь до одной строки.

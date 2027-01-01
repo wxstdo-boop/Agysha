@@ -690,10 +690,17 @@ class _DeveloperCornerScreenState extends State<DeveloperCornerScreen> {
                     Align(
                       alignment: Alignment.center,
                       child: PressScale(
-                        pressedScale: 0.96,
-                        enableTilt: true,
-                        duration: const Duration(milliseconds: 140),
-                        releaseDuration: const Duration(milliseconds: 220),
+                        pressedScale: .88,
+                        softTilt: true,
+                        maxTiltAngle: .16,
+                        minTapProgress: .34,
+                        curve: Curves.easeInOutSine,
+                        releaseCurve: Curves.easeInOutSine,
+                        duration: const Duration(milliseconds: 390),
+                        releaseDuration: const Duration(milliseconds: 620),
+                        pressOverlay: pressTintOverlay(
+                          BorderRadius.circular(26),
+                        ),
                         child: TextButton.icon(
                           onPressed: widget.onDisable,
                           icon: const Icon(
@@ -711,6 +718,8 @@ class _DeveloperCornerScreenState extends State<DeveloperCornerScreen> {
                             ),
                           ),
                           style: TextButton.styleFrom(
+                            overlayColor: Colors.transparent,
+                            splashFactory: NoSplash.splashFactory,
                             foregroundColor: colors.error.withValues(
                               alpha: .78,
                             ),

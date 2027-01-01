@@ -857,6 +857,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
                     children: [
                       // Каждую букву рисует SmoothTyping (как в основном чате).
                       SmoothTyping(
+                        smoothCursor: true,
                         controller: _inputCtrl,
                         cursorColor: cs.primary,
                         style: TextStyle(
@@ -867,6 +868,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
                         builder: (style) => SmoothCaret(
                           followEnd: _inputCtrl,
                           builder: (context, caret) => TextField(
+                            showCursor: !SmoothTyping.animatedCaret(context),
                             selectionControls: SmoothTyping.balls(context),
                             scrollController: caret,
                             textCapitalization: TextCapitalization.sentences,

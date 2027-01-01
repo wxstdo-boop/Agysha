@@ -111,9 +111,11 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
         actionsPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
         title: Text(Translations.t('newCategory', context)),
         content: SmoothTyping(
+          smoothCursor: true,
           style: editorStyle(context, size: 18),
           controller: ctrl,
           builder: (style) => TextField(
+            showCursor: !SmoothTyping.animatedCaret(context),
             selectionControls: SmoothTyping.balls(context),
             style: style,
             cursorOpacityAnimates: true,

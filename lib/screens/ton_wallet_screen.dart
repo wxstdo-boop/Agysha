@@ -509,6 +509,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       _ => Icons.lock_outline_rounded,
     };
     Widget input(TextStyle style) => TextField(
+      showCursor: !SmoothTyping.animatedCaret(context),
       selectionControls: SmoothTyping.balls(context),
       key: ValueKey(label),
       controller: controller,
@@ -558,8 +559,9 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             : null,
       ),
     );
-    if (secret) return input(Theme.of(context).textTheme.bodyLarge!);
     return SmoothTyping(
+      enabled: !secret,
+      smoothCursor: true,
       controller: controller,
       initialOpacity: .16,
       builder: input,

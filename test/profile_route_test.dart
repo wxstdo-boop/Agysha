@@ -60,11 +60,22 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await initPrefs();
     await tester.pumpWidget(const MaterialApp(home: WalletScreen()));
-    void shake() => tester.widget<WalletFlipCard>(find.byType(WalletFlipCard)).onShake!();
-    double mask() => tester.widget<Opacity>(find.ancestor(
-      of: find.text('******').first, matching: find.byType(Opacity),
-    ).first).opacity;
-    expect(routeSurface.value, tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor);
+    void shake() =>
+        tester.widget<WalletFlipCard>(find.byType(WalletFlipCard)).onShake!();
+    double mask() => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.text('******').first,
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+    expect(
+      routeSurface.value,
+      tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor,
+    );
     expect(routeSurface.value, isNotNull);
     expect(mask(), 0);
     shake();
@@ -144,8 +155,13 @@ void main() {
     expect(find.textContaining('Это не обещание'), findsNothing);
     final server = find.text('Серверная часть приложения');
     await tester.scrollUntilVisible(server, 120, scrollable: walletScroll);
-    expect(tester.getTopLeft(server).dy, greaterThan(tester.getBottomLeft(footer).dy));
-    final fade = find.ancestor(of: server, matching: find.byType(Opacity)).first;
+    expect(
+      tester.getTopLeft(server).dy,
+      greaterThan(tester.getBottomLeft(footer).dy),
+    );
+    final fade = find
+        .ancestor(of: server, matching: find.byType(Opacity))
+        .first;
     final space = find.ancestor(of: fade, matching: find.byType(Align)).first;
     final fullHeight = tester.getSize(space).height;
     await tester.pump(const Duration(seconds: 10));
@@ -170,7 +186,10 @@ void main() {
         walletOperators.length +
         telegramWallets.length;
     await tester.pump(const Duration(milliseconds: 800));
-    final banks = find.text('Всего: $total');
+    final banks = find.descendant(
+      of: find.byKey(const ValueKey('count-Всего')),
+      matching: find.text('$total'),
+    );
     await tester.scrollUntilVisible(banks, -200, scrollable: walletScroll);
     expect(banks, findsOneWidget);
     await tester.pump();
@@ -181,7 +200,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('Поиск по названию'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 800));
-    expect(find.text('Найдено: $total'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('count-Найдено')),
+        matching: find.text('$total'),
+      ),
+      findsOneWidget,
+    );
     expect(find.byIcon(Icons.close_rounded), findsNothing);
     await tester.tapAt(const Offset(4, 4));
     await tester.pump();
@@ -200,7 +225,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 900));
     expect(find.text('О СБП'), findsNothing);
-    expect(find.textContaining('Сканирование QR пока недоступно'), findsOneWidget);
+    expect(
+      find.textContaining('Сканирование QR пока недоступно'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

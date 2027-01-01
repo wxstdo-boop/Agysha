@@ -1287,6 +1287,7 @@ class _ForgeScreenState extends State<ForgeScreen>
                   Expanded(
                     child: SmoothCaret(
                       builder: (context, caret) => SmoothTyping(
+                        smoothCursor: true,
                         controller: _inputController,
                         builder: (typingStyle) => AnimatedSize(
                           duration: const Duration(milliseconds: 300),
@@ -1294,6 +1295,7 @@ class _ForgeScreenState extends State<ForgeScreen>
                           alignment: Alignment.topCenter,
                           clipBehavior: Clip.hardEdge,
                           child: TextField(
+                            showCursor: !SmoothTyping.animatedCaret(context),
                             selectionControls: SmoothTyping.balls(context),
                             key: const ValueKey('forge_input_field'),
                             controller: _inputController,
@@ -1498,7 +1500,12 @@ class _ForgeScreenState extends State<ForgeScreen>
                             scale: _forgettingToken ? 0.985 : 1.0,
                             duration: _tokenFadeDuration,
                             curve: Curves.easeOutCubic,
-                            child: TextField(
+                            child: SmoothTyping(
+                          enabled: false,
+                          smoothCursor: true,
+                          controller: _tokenController,
+                          builder: (_) => TextField(
+                          showCursor: !SmoothTyping.animatedCaret(context),
                               selectionControls: SmoothTyping.balls(context),
                               key: const ValueKey('forge_token_field'),
                               controller: _tokenController,
@@ -1549,7 +1556,7 @@ class _ForgeScreenState extends State<ForgeScreen>
                                   ),
                                 ),
                               ),
-                            ),
+                            )),
                           ),
                         ),
                 ),

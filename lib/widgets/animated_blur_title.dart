@@ -41,10 +41,16 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
   late final AnimationController _controller;
   late final Animation<double> _eraseAnimation;
   bool _hidden = false;
+  late final _name = ValueNotifier(ProfileService().displayName);
+
+  void _syncName() {
+    _name.value = ProfileService().displayName;
+  }
 
   @override
   void initState() {
     super.initState();
+    ProfileService().addListener(_syncName);
     _hidden = globalPrefs.getBool('title_blurred') ?? false;
     _controller = AnimationController(
       duration: _letterMotion,
@@ -58,6 +64,8 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
 
   @override
   void dispose() {
+    ProfileService().removeListener(_syncName);
+    _name.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -112,14 +120,9 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
           // Keep the text paragraph mounted and animate only its opacity.
           // Rasterizing and moving individual glyphs kept submitting a
           // changing atlas every frame, including the final name frame.
-          name: AnimatedBuilder(
-            // Имя юзера в шапке: как только профиль сохраняет короткое имя,
-            // заголовок сам меняется на него — без пересборки всего Home.
-            animation: ProfileService(),
-            builder: (context, _) {
-              // Своё имя вместо «Agysha»: пустое поле оставляем брендом,
-              // чтобы шапка не оставалась пустой у нового пользователя.
-              final name = ProfileService().displayName;
+          name: ValueListenableBuilder<String>(
+            valueListenable: _name,
+            builder: (context, name, _) {
               final brand = LocaleProvider.of(context).languageCode == 'ru'
                   ? 'Агуша'
                   : 'Agysha';
@@ -380,18 +383,17 @@ class _TitleWithDotState extends State<_TitleWithDot> {
                         // одновременном fade-in/fade-out два текста полсекунды
                         // лежали друг на друге и читались мусором — особенно на
                         // коротком «Я» → «Classified» → «Я».
+                        // A short overlap keeps the midpoint visible even at low frame rates.
                         switchInCurve: const Interval(
-                          0.50,
-                          1.0,
-                          curve: Curves.easeOutCubic,
+                          .34,
+                          .94,
+                          curve: Curves.easeInOutSine,
                         ),
                         switchOutCurve: const Interval(
-                          0.50,
-                          1.0,
-                          curve: Curves.easeInCubic,
+                          .34,
+                          .94,
+                          curve: Curves.easeInOutSine,
                         ),
-                        // Оба ребёнка держим слева: иначе короткое имя прыгало
-                        // бы в центр широкого слота.
                         layoutBuilder: (currentChild, previousChildren) =>
                             Stack(
                               alignment: Alignment.centerLeft,
@@ -597,11 +599,7 @@ class _DotTailPainter extends CustomPainter {
       path,
       Paint()
         ..shader = const LinearGradient(
-          colors: [
-            Color(0x2EF6F1FF),
-            Color(0x59C9B6FF),
-            Color(0x447C3AED),
-          ],
+          colors: [Color(0x2EF6F1FF), Color(0x59C9B6FF), Color(0x447C3AED)],
         ).createShader(bounds)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.2

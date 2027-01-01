@@ -409,8 +409,10 @@ class _AddTimerScreenState extends State<AddTimerScreen> {
                       ),
                       const SizedBox(height: 8),
                       SmoothTyping(
+                        smoothCursor: true,
                         controller: _labelCtrl,
                         builder: (style) => TextField(
+                          showCursor: !SmoothTyping.animatedCaret(context),
                           selectionControls: SmoothTyping.balls(context),
                           style: style,
                           cursorOpacityAnimates: true,

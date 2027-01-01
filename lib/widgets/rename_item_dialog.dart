@@ -93,8 +93,10 @@ class _RenameItemDialogState extends State<_RenameItemDialog> {
             : const Duration(milliseconds: 360),
         curve: Curves.easeInOutSine,
         child: SmoothTyping(
+          smoothCursor: true,
           controller: _controller,
           builder: (style) => TextField(
+            showCursor: !SmoothTyping.animatedCaret(context),
             selectionControls: SmoothTyping.balls(context),
             style: style,
             cursorOpacityAnimates: true,
