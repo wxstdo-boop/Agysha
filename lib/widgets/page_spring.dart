@@ -24,7 +24,7 @@ class _SectionLanding extends Simulation {
     final first = math.sqrt(math.min(distance, 1.0));
     final extra = (distance - 1).clamp(0.0, 3.0);
     duration = dock
-        ? .24 + .255 * first + .09 * extra
+        ? .24 + .255 * first + .145 * extra
         : .19 + .27 * first + .06 * extra;
     if (start == end) {
       duration = 0;
@@ -223,7 +223,7 @@ class PageSpring {
     if (landing != null) {
       // A missed frame must not advance several tenths of a page at once.
       // Keep ordinary 30–120 Hz timing and honour long lifecycle pauses.
-      _landingTime += dt >= .25 ? dt : math.min(dt, 1 / 30);
+      _landingTime += dt >= .25 || dt <= .04 ? dt : 1 / 35;
       _pos = landing.x(_landingTime);
       _vel = landing.dx(_landingTime);
     } else if (_tracking || _damping == 2 * math.sqrt(_stiffness)) {
