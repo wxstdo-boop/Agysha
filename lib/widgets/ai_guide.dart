@@ -2094,6 +2094,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     }
     final message = (text ?? _inputCtrl.markdownText).trim();
     if (message.isEmpty ||
+        _clearCtrl.isAnimating ||
         _busy ||
         _preparingSend ||
         AdaTurns.busy ||
@@ -2382,7 +2383,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   }
 
   Future<void> _deleteLastTwo() async {
-    if (_editingTurn || _clearCtrl.isAnimating || _callActive) return;
+    if (_messages.isEmpty || _editingTurn || _clearCtrl.isAnimating || _callActive) return;
     _editingTurn = true;
     _historyEpoch++;
     final pendingQuestion = AdaTurns.active.value;
@@ -3688,13 +3689,10 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   /// Плавная очистка всего чата: список гаснет (350мс), потом стирается.
   void _clearChat() {
-    // Не выходим на пустой ленте: файл мог ещё не догрузиться (или экран
-    // показывает пустоту после ошибки чтения), и «Очистить» обязано стереть
-    // историю на диске, а не тихо ничего не сделать.
-    if (_clearCtrl.isAnimating) return;
-    // Пока идёт очистка, отправка заблокирована: иначе сообщение, ушедшее
-    // между меткой очистки и записью пустого файла, стиралось бы следом.
-    if (mounted) setState(() => _busy = true);
+    if (_messages.isEmpty || _editingTurn || _clearCtrl.isAnimating || _callActive) return;
+    _dotsWatch?.cancel();
+    _dotsCtrl.stop();
+    setState(() => _busy = false);
     // Старые «летящие» ответы больше не имеют права вернуться в пустой чат.
     adaChatGeneration++;
     AdaTurns.invalidate();
@@ -3866,8 +3864,11 @@ class _AiChatBodyState extends State<_AiChatBody>
       waitDuration: const Duration(milliseconds: 300),
       child: PressScale(
         pressedScale: 0.88,
+        enabled: onDoubleTap == null || _messages.isNotEmpty,
+        minTapProgress: onDoubleTap == null ? 0 : .64,
         enableTilt: true,
-        duration: const Duration(milliseconds: 180),
+        duration: Duration(milliseconds: onDoubleTap == null ? 180 : 105),
+        releaseDuration: const Duration(milliseconds: 260),
         child: Container(
           decoration: BoxDecoration(
             color: cs.surfaceContainerHigh.withValues(
@@ -3894,8 +3895,8 @@ class _AiChatBodyState extends State<_AiChatBody>
               customBorder: const CircleBorder(),
               splashColor: cs.primary.withValues(alpha: 0.085),
               highlightColor: cs.primary.withValues(alpha: 0.045),
-              onTap: onTap,
-              onDoubleTap: onDoubleTap,
+              onTap: onDoubleTap != null && _messages.isEmpty ? null : onTap,
+              onDoubleTap: _messages.isEmpty ? null : onDoubleTap,
               child: Padding(
                 padding: const EdgeInsets.all(7),
                 child: IconTheme(

@@ -1365,8 +1365,10 @@ class _HabitsScreenState extends State<HabitsScreen>
         // у будильников: без него 3D-отдача была видна «через раздел» —
         // на будильниках есть, а здесь карточка читалась плоской.
         enableTilt: true,
-        duration: const Duration(milliseconds: 240),
-        releaseDuration: const Duration(milliseconds: 340),
+        liquidCard: true,
+        matchTiltTiming: true,
+        duration: const Duration(milliseconds: 445),
+        releaseDuration: const Duration(milliseconds: 635),
         child: Card(
           key: ValueKey('card_${habit.id}'),
           elevation: 0,

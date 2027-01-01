@@ -118,6 +118,7 @@ class PressScale extends StatefulWidget {
   /// Project a flat sprite without carrying negative depth into its opacity layer.
   final bool planarSprite;
   final bool elasticEdges;
+  final bool liquidCard;
   final bool matchTiltTiming;
 
   /// Use the slower PIN-key tilt and a small directional stretch.
@@ -219,6 +220,7 @@ class PressScale extends StatefulWidget {
     this.artworkPerspective = false,
     this.planarSprite = false,
     this.elasticEdges = true,
+    this.liquidCard = false,
     this.matchTiltTiming = false,
     this.softTilt = false,
     this.keySurface,
@@ -320,6 +322,7 @@ class _PressScaleState extends State<PressScale> {
   /// событие пальца»: при неровном потоке move-событий (а он неровный —
   /// 30–120 Гц плюс паузы) карточка шла рывками. Тикер считает по кадрам,
   /// а не по событиям, поэтому движение ровное на любом железе.
+  Alignment _touchOrigin = Alignment.center;
   Offset _tiltTarget = Offset.zero;
   late final Ticker _tiltTicker;
   Duration _lastTiltTick = Duration.zero;
@@ -387,10 +390,10 @@ class _PressScaleState extends State<PressScale> {
       // Вход 420 мс, выход 760 мс: фон набегает ещё медленнее и дольше
       // растворяется. 300/560 всё ещё читались как «вспышка под пальцем»,
       // особенно на длинном зажатии карточки.
-      duration: widget.smoothPressOverlay
+      duration: widget.liquidCard ? const Duration(milliseconds: 590) : widget.smoothPressOverlay
           ? widget.duration
           : const Duration(milliseconds: 420),
-      reverseDuration: widget.smoothPressOverlay
+      reverseDuration: widget.liquidCard ? const Duration(milliseconds: 810) : widget.smoothPressOverlay
           ? (widget.releaseDuration ?? widget.duration)
           : const Duration(milliseconds: 760),
     );
@@ -636,6 +639,15 @@ class _PressScaleState extends State<PressScale> {
     }
     if (_swipeCtrl.value < 1.0) _swipeCtrl.forward();
     _downPos = e.localPosition;
+    if (widget.liquidCard) {
+      final size = context.size;
+      if (size != null && !size.isEmpty) {
+        _touchOrigin = Alignment(
+          (2 * e.localPosition.dx / size.width - 1).clamp(-1.0, 1.0),
+          (2 * e.localPosition.dy / size.height - 1).clamp(-1.0, 1.0),
+        );
+      }
+    }
     _dragged = false;
     _pointerDown = true;
     // Наклон включается своим каналом — и гаснет он тоже плавно.
@@ -1001,7 +1013,7 @@ class _PressScaleState extends State<PressScale> {
           tiltMatrix = Matrix4.identity();
           // Угол зависит ТОЛЬКО от силы наклона (tiltFade), а не от прогресса
           // нажатия: свайп гасит нажатие мгновенно, но наклон уходит плавно.
-          final angle = widget.maxTiltAngle * tiltFade;
+          final angle = widget.maxTiltAngle * tiltFade * (widget.liquidCard ? .85 : 1);
           final tiltX = -currentTilt.dy * angle;
           final tiltY = widget.tiltDepthOnly ? 0.0 : currentTilt.dx * angle;
           if (surface != null) {
@@ -1026,7 +1038,7 @@ class _PressScaleState extends State<PressScale> {
             final yaw = widget.tiltDepthOnly
                 ? 0.0
                 : currentTilt.dx *
-                      math.min(limit, widget.maxTiltAngle) *
+                      math.min(limit, widget.maxTiltAngle) * (widget.liquidCard ? .85 : 1) *
                       tiltFade;
             applyBubbleTilt(
               tiltMatrix,
@@ -1068,7 +1080,7 @@ class _PressScaleState extends State<PressScale> {
             !widget.artworkPerspective && s < 1) {
           // Give straight edges a smaller pull than the corners. The
           // spring-filtered contact point keeps the stretch continuous.
-          final swell = 1 + .85 * math.sin(math.pi * v);
+          final swell = 1 + .54 * math.sin(math.pi * v);
           final edge = ((1 - s) * .52 + .019 * v).clamp(0.0, .057) * tiltFade;
           applyPressStretch(matrix, currentTilt, ((edge + depth * .75) * swell).clamp(0.0, .082));
         }
@@ -1104,6 +1116,7 @@ class _PressScaleState extends State<PressScale> {
       },
       child: PressScaleScope(
         progress: _tintAnim,
+        origin: widget.liquidCard ? () => _touchOrigin : null,
         onChildDown: widget.deferToChildPress ? _claimed.add : null,
         fade: _swipeAnim,
         child: widget.child is Text || widget.child is RichText
@@ -1218,6 +1231,7 @@ Widget Function(BuildContext context, double progress) pressGloss(
 /// Через этот скоуп вложенный [PressTintBehind] узнаёт тот же самый прогресс
 /// и рисует подложку между заливкой карточки и её содержимым.
 class PressScaleScope extends InheritedWidget {
+  final Alignment Function()? origin;
   final ValueChanged<int>? onChildDown;
   final Animation<double> progress;
 
@@ -1230,6 +1244,7 @@ class PressScaleScope extends InheritedWidget {
     super.key,
     required this.progress,
     this.onChildDown,
+    this.origin,
     this.fade,
     required super.child,
   });
@@ -1288,6 +1303,24 @@ class PressTintBehind extends StatelessWidget {
               // медленно. Здесь только гашение при свайпе-удалении.
               final pressed = scope.progress.value.clamp(0.0, 1.0);
               final smooth = pressed * (fade?.value ?? 1.0);
+              final origin = scope.origin;
+              if (origin != null) {
+                if (smooth == 0) return const SizedBox.shrink();
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    gradient: RadialGradient(
+                      center: origin(),
+                      radius: .45 + 3.7 * Curves.easeOutSine.transform(pressed),
+                      colors: [
+                        tint.withValues(alpha: strength * smooth),
+                        tint.withValues(alpha: strength * smooth * .54),
+                        tint.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                );
+              }
               // Скругление — свойством заливки, а не маской: `ClipRRect`
               // вокруг тона добавлял ещё один offscreen на каждую нажимаемую
               // карточку.

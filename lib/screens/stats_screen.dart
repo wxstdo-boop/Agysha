@@ -1322,7 +1322,7 @@ class _StretchScrollState extends State<_StretchScroll>
         ),
         child: Column(
           children: [
-            widget.header,
+            RepaintBoundary(child: widget.header),
             const SizedBox(height: 16),
             ValueListenableBuilder<double>(
               valueListenable: _pull,
@@ -1347,10 +1347,10 @@ class _StretchScrollState extends State<_StretchScroll>
                   alignment: _atTop
                       ? Alignment.topCenter
                       : Alignment.bottomCenter,
-                  child: RepaintBoundary(child: child),
+                  child: child,
                 );
               },
-              child: widget.child,
+              child: RepaintBoundary(child: widget.child),
             ),
           ],
         ),

@@ -1728,7 +1728,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           leading: const BackButtonTooltip(),
           centerTitle: true,
           actions: [
-            for (final (violet, label) in const [(true, 'Дневник · Атараксия'), (false, 'AGYЛЁК для P2P')])
+            for (final (violet, label) in const [(true, 'Бесполезная Атараксия'), (false, 'AGYЛЁК для P2P')])
             Padding(
               padding: EdgeInsets.only(right: violet ? 0 : Spacing.sm),
               child: SmoothTooltip(
@@ -1826,7 +1826,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           valueListenable: _isPrestigePickerOpen,
           child: _profileList(theme),
           builder: (_, pickerOpen, child) =>
-              TickerMode(enabled: !pickerOpen, child: child!),
+              TickerMode(enabled: !_entering && !pickerOpen, child: child!),
         ),
       ),
     );

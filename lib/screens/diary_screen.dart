@@ -10,7 +10,6 @@ import '../utils/snackbar.dart';
 import '../utils/steady_scroll_physics.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/rolling_counter.dart';
-import '../widgets/smooth_tooltip.dart';
 import 'diary_editor_sheet.dart';
 
 /// Личный дневник «Атараксия» в стиле профиля и кошелька,
@@ -155,10 +154,10 @@ class _DiaryScreenState extends State<DiaryScreen>
           backgroundColor: Colors.transparent,
           elevation: 0,
           scrolledUnderElevation: 0,
-          leading: const BackButtonTooltip(),
+          automaticallyImplyLeading: false,
           centerTitle: true,
           title: Text(
-            'Атараксия',
+            'Дневник',
             style: cs.sectionHeading,
           ),
           actions: [

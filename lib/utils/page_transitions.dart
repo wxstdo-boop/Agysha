@@ -288,7 +288,13 @@ Route<T> profileRoute<T>(Widget page) {
     ),
     pageBuilder: (context, animation, secondaryAnimation) =>
         BackPreview(child: page),
-    transitionsBuilder: _profileFade,
+    // BackPreview already isolates the page. Reuse that layer on entry
+    // and keep the fade independent of interactive back progress.
+    transitionsBuilder: (_, animation, secondaryAnimation, child) =>
+        FadeTransition(
+          opacity: animation.drive(CurveTween(curve: Curves.easeInOutSine)),
+          child: child,
+        ),
   );
 }
 
@@ -466,7 +472,7 @@ class _BackPreviewState extends State<BackPreview>
           child: ClipRRect(
             borderRadius: BorderRadius.circular(34 * t),
             clipBehavior: t == 0 ? Clip.none : Clip.antiAlias,
-            child: child,
+            child: TickerMode(enabled: t == 0, child: child!),
           ),
         ),
       );

@@ -60,7 +60,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Атараксия'), findsOneWidget);
+      expect(find.text('Дневник'), findsOneWidget);
       expect(find.text('Страницы пока чисты'), findsOneWidget);
 
       await service.addEntry(

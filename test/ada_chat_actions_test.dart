@@ -117,7 +117,7 @@ void main() {
         tester.getRect(body).topLeft + const Offset(14, 11),
       );
       await tester.pump();
-      for (var i = 0; i < 13; i++) {
+      for (var i = 0; i < 27; i++) {
         await tester.pump(const Duration(milliseconds: 16));
       }
       expect(tester.getRect(label), atRest);
@@ -126,7 +126,7 @@ void main() {
       expect(pose.entry(2, 0).abs(), greaterThan(.001));
       expect(matrix('key_glass').isIdentity(), isFalse);
       await gesture.cancel();
-      await frames(7);
+      await frames(14);
       expect(matrix('press_scale_transform').isIdentity(), isTrue);
     }
     await tester.longPress(find.byKey(const ValueKey('ada_body_3')));
@@ -188,9 +188,15 @@ void main() {
 
     expect(await disk(), ['🎁 Начало']);
     await tester.tap(clear);
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(find.byKey(const ValueKey('typing_slot')), findsNothing);
     await frames(18);
     expect(AiGuideService.chatClearedAt(), greaterThan(0));
     expect(await disk(), isEmpty);
+    final cleared = AiGuideService.chatClearedAt();
+    await tester.tap(clear);
+    await frames(18);
+    expect(AiGuideService.chatClearedAt(), cleared);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 4));
   });
