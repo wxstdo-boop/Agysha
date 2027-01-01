@@ -79,7 +79,7 @@ void main() {
       expect(find.text('Утренний фокус'), findsOneWidget);
       expect(find.text('Вечернее спокойствие'), findsOneWidget);
 
-      await tester.tap(find.text('В потоке'));
+      await tester.tap(find.text('В потоке').first);
       await tester.pump();
 
       expect(find.text('Утренний фокус'), findsOneWidget);
