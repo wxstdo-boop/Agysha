@@ -781,420 +781,104 @@ class _EmblemPainter extends CustomPainter {
     }
   }
 
-  /// Терминал `>_` и дорожки платы для «IT-ШНИКА».
+  // Keep the glass setting. The centre is a small, high-contrast cutout
+  // with no per-frame masks or blurred paths.
   void _paintItshnikGlyph(Canvas canvas, Offset c, double r) {
-    final unit = r * 0.085;
-    final glyph = Path()
-      ..moveTo(c.dx - .40 * r, c.dy - .245 * r)
-      ..lineTo(c.dx - .11 * r, c.dy)
-      ..lineTo(c.dx - .4 * r, c.dy + .245 * r)
-      ..moveTo(c.dx + .04 * r, c.dy + .245 * r)
-      ..lineTo(c.dx + .40 * r, c.dy + .245 * r);
-    final pen = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = unit * 1.35
-      ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.round;
-    canvas.drawPath(
-      glyph.shift(Offset(0, unit * .7)),
-      pen..color = const Color(0xbb00191b),
-    );
-    canvas.drawPath(
-      glyph,
-      pen
-        ..color = accent.withValues(alpha: .46)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.8),
-    );
-    canvas.drawPath(
-      glyph,
-      pen
-        ..maskFilter = null
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white,
-            Color.lerp(accent, Colors.white, .47)!,
-            accent,
-          ],
-        ).createShader(Rect.fromCircle(center: c, radius: r * .48)),
-    );
-    // Дорожки платы и контактные площадки по углам.
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.scale(r / 24);
     final trace = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = unit * 0.34
+      ..strokeJoin = StrokeJoin.round
       ..strokeCap = StrokeCap.round
-      ..color = accent.withValues(alpha: 0.55);
-    for (final dir in [-1.0, 1.0]) {
-      final p = Path()
-        ..moveTo(c.dx + dir * r * 0.82, c.dy - r * 0.46)
-        ..lineTo(c.dx + dir * r * 0.64, c.dy - r * 0.46)
-        ..lineTo(c.dx + dir * r * 0.64, c.dy - r * 0.64)
-        ..lineTo(c.dx + dir * r * 0.5, c.dy - r * 0.64);
-      canvas.drawPath(p, trace);
+      ..strokeWidth = 1.65
+      ..color = Color.lerp(accent, Colors.white, .34 + .2 * intensity)!;
+    final chip = Path()
+      ..moveTo(-7, -11)
+      ..lineTo(11, -11)
+      ..lineTo(11, 7)
+      ..lineTo(7, 11)
+      ..lineTo(-11, 11)
+      ..lineTo(-11, -7)
+      ..close();
+    canvas.drawPath(chip, Paint()..color = const Color(0xAA07101B));
+    canvas.drawPath(chip, trace);
+    for (var turn = 0; turn < 4; turn++) {
+      for (final dx in [-5.0, 0.0, 5.0]) {
+        canvas.drawLine(Offset(dx, -11), Offset(dx, -14), trace);
+      }
+      canvas.rotate(math.pi / 2);
     }
-    canvas.drawCircle(
-      Offset(c.dx + r * 0.5, c.dy + r * 0.58),
-      unit * 0.8,
-      Paint()..color = accent.withValues(alpha: 0.85),
+    trace
+      ..strokeWidth = 2.3
+      ..color = const Color(0xF5F0FFFA);
+    canvas.drawPath(
+      Path()
+        ..moveTo(-5, -4)
+        ..lineTo(-1, 0)
+        ..lineTo(-5, 4)
+        ..moveTo(2, 4)
+        ..lineTo(6, 4),
+      trace,
     );
-    canvas.drawCircle(
-      Offset(c.dx - r * 0.52, c.dy + r * 0.52),
-      unit * 0.65,
-      Paint()..color = accentAlt.withValues(alpha: 0.9),
-    );
+    canvas.restore();
   }
 
-  /// Расколотая кибер-маска для «RECYBERPSYCHOS»: левая половина —
-  /// хромированный человеческий череп, правая — тёмный металл с неоновой
-  /// оптикой и платами, между ними — рваная трещина и глитч-полосы.
   void _paintCyberGlyph(Canvas canvas, Offset c, double r) {
-    final red = accent;
-    final acid = Color.lerp(accentAlt, Colors.white, .21)!;
-
-    // Разорванное неоновое кольцо позади маски — «сбой реальности».
-    final halo = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = r * 0.085
-      ..strokeCap = StrokeCap.round
-      ..color = red.withValues(alpha: 0.48 + 0.22 * intensity);
-    final haloRect = Rect.fromCircle(center: c, radius: r * 0.84);
-    canvas.drawArc(haloRect, -0.28, 0.92, false, halo);
-    canvas.drawArc(haloRect, 1.02, 1.12, false, halo);
-    canvas.drawArc(haloRect, 2.48, 0.78, false, halo);
-    final haloAcid = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = r * 0.055
-      ..color = acid.withValues(alpha: 0.55 + 0.25 * intensity);
-    canvas.drawArc(haloRect, 3.55, 0.5, false, haloAcid);
-    canvas.drawArc(haloRect, 4.72, 0.36, false, haloAcid);
-
-    // Осколки, отколовшиеся от маски.
-    void shard(Offset at, double size, Color color) {
-      final path = Path()
-        ..moveTo(at.dx, at.dy - size)
-        ..lineTo(at.dx + size * 0.72, at.dy)
-        ..lineTo(at.dx - size * 0.15, at.dy + size * 0.85)
-        ..lineTo(at.dx - size * 0.62, at.dy - size * 0.1)
-        ..close();
-      canvas.drawPath(path, Paint()..color = color);
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.scale(r / 24);
+    // Asymmetrical, two-tone moth with a faceted body.
+    final wing = Path()
+      ..moveTo(2, -3)
+      ..quadraticBezierTo(8, -12, 16, -11)
+      ..lineTo(13, -3)
+      ..lineTo(7, 0)
+      ..lineTo(13, 2)
+      ..lineTo(7, 12)
+      ..lineTo(3, 8)
+      ..close();
+    final slit = Path()
+      ..moveTo(5, -3)
+      ..lineTo(12, -8)
+      ..lineTo(10, -4)
+      ..close()
+      ..moveTo(6, 3)
+      ..lineTo(9, 4)
+      ..lineTo(7, 8)
+      ..close();
+    for (final color in [const Color(0xFF91FDEA), const Color(0xFFFF6885)]) {
       canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = r * 0.03
-          ..color = Colors.white.withValues(alpha: 0.55),
+        wing,
+        Paint()..color = Color.lerp(color, Colors.white, .12 + .2 * intensity)!,
       );
+      canvas.drawPath(slit, Paint()..color = const Color(0xC7141326));
+      canvas.scale(-1, 1);
     }
-
-    shard(
-      c.translate(r * 0.72, -r * 0.52),
-      r * 0.12,
-      red.withValues(alpha: 0.9),
-    );
-    shard(
-      c.translate(r * 0.84, r * 0.20),
-      r * 0.09,
-      acid.withValues(alpha: 0.85),
-    );
-    shard(
-      c.translate(-r * 0.80, r * 0.34),
-      r * 0.10,
-      red.withValues(alpha: 0.8),
-    );
-    shard(
-      c.translate(-r * 0.62, -r * 0.66),
-      r * 0.07,
-      acid.withValues(alpha: 0.7),
-    );
-
-    // Силуэт головы: округлый череп, скулы, угловатая челюсть.
-    Path headAt(Offset o) => Path()
-      ..moveTo(o.dx, o.dy - r * 0.70)
-      ..cubicTo(
-        o.dx + r * 0.20,
-        o.dy - r * 0.80,
-        o.dx + r * 0.56,
-        o.dy - r * 0.60,
-        o.dx + r * 0.58,
-        o.dy - r * 0.20,
-      )
-      ..lineTo(o.dx + r * 0.68, o.dy + r * 0.06)
-      ..lineTo(o.dx + r * 0.44, o.dy + r * 0.22)
-      ..lineTo(o.dx + r * 0.36, o.dy + r * 0.56)
-      ..lineTo(o.dx, o.dy + r * 0.70)
-      ..lineTo(o.dx - r * 0.36, o.dy + r * 0.56)
-      ..lineTo(o.dx - r * 0.44, o.dy + r * 0.22)
-      ..lineTo(o.dx - r * 0.68, o.dy + r * 0.06)
-      ..lineTo(o.dx - r * 0.58, o.dy - r * 0.20)
-      ..cubicTo(
-        o.dx - r * 0.56,
-        o.dy - r * 0.60,
-        o.dx - r * 0.20,
-        o.dy - r * 0.80,
-        o.dx,
-        o.dy - r * 0.70,
-      )
-      ..close();
-    final head = headAt(c);
-
-    // Толщина и тень: маска приподнята над тарелкой эмблемы.
-    canvas.drawPath(
-      headAt(c.translate(0, r * 0.12)),
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.55)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
-    );
-    canvas.drawPath(
-      headAt(c.translate(0, r * 0.085)),
-      Paint()..color = Color.lerp(red, Colors.black, 0.72)!,
-    );
-
-    final headRect = Rect.fromCircle(center: c, radius: r * 0.72);
-    canvas.save();
-    canvas.clipPath(head);
-
-    // Левая половина: холодный хром человека.
-    canvas.drawRect(
-      headRect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: const [
-            Color(0xFFF4F5FA),
-            Color(0xFFB9BECD),
-            Color(0xFF6C7188),
-            Color(0xFF2A2D3E),
-          ],
-          stops: const [0.0, 0.32, 0.66, 1.0],
-        ).createShader(headRect),
-    );
-    // Правая половина: чёрный карбон машины.
-    final splitX = c.dx + r * 0.02;
-    canvas.drawRect(
-      Rect.fromLTRB(splitX, c.dy - r * 0.9, c.dx + r * 0.9, c.dy + r * 0.9),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: const [
-            Color(0xFF20222E),
-            Color(0xFF0C0D15),
-            Color(0xFF05060A),
-          ],
-        ).createShader(headRect),
-    );
-    // Неоновая дорожка-плата на машинной половине.
-    final trace = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = r * 0.045
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..color = acid.withValues(alpha: 0.7 + 0.25 * intensity);
+    final light = Paint()..color = const Color(0xF9FFF3E7);
     canvas.drawPath(
       Path()
-        ..moveTo(c.dx + r * 0.14, c.dy + r * 0.30)
-        ..lineTo(c.dx + r * 0.34, c.dy + r * 0.30)
-        ..lineTo(c.dx + r * 0.42, c.dy + r * 0.42)
-        ..lineTo(c.dx + r * 0.58, c.dy + r * 0.42),
-      trace,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(c.dx + r * 0.16, c.dy + r * 0.50)
-        ..lineTo(c.dx + r * 0.28, c.dy + r * 0.50),
-      trace,
-    );
-    for (final dot in [
-      Offset(c.dx + r * 0.60, c.dy + r * 0.42),
-      Offset(c.dx + r * 0.30, c.dy + r * 0.30),
-    ]) {
-      canvas.drawCircle(dot, r * 0.05, Paint()..color = acid);
-    }
-
-    // Рваная трещина-разлом между человеком и машиной.
-    final crack = Path()
-      ..moveTo(c.dx + r * 0.08, c.dy - r * 0.76)
-      ..lineTo(c.dx - r * 0.03, c.dy - r * 0.46)
-      ..lineTo(c.dx + r * 0.07, c.dy - r * 0.34)
-      ..lineTo(c.dx - r * 0.05, c.dy - r * 0.08)
-      ..lineTo(c.dx + r * 0.06, c.dy + r * 0.06)
-      ..lineTo(c.dx - r * 0.04, c.dy + r * 0.34)
-      ..lineTo(c.dx + r * 0.05, c.dy + r * 0.50)
-      ..lineTo(c.dx, c.dy + r * 0.76);
-    canvas.drawPath(
-      crack,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = r * 0.15
-        ..strokeJoin = StrokeJoin.miter
-        ..color = red.withValues(alpha: 0.85)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-    );
-    canvas.drawPath(
-      crack,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = r * 0.065
-        ..strokeJoin = StrokeJoin.miter
-        ..color = Color.lerp(red, Colors.white, 0.72)!,
-    );
-
-    // Левый глаз: узкая человеческая прорезь с алым отсветом.
-    final humanEye = Path()
-      ..moveTo(c.dx - r * 0.52, c.dy - r * 0.08)
-      ..quadraticBezierTo(
-        c.dx - r * 0.33,
-        c.dy - r * 0.24,
-        c.dx - r * 0.14,
-        c.dy - r * 0.10,
-      )
-      ..quadraticBezierTo(
-        c.dx - r * 0.32,
-        c.dy + r * 0.03,
-        c.dx - r * 0.52,
-        c.dy - r * 0.08,
-      )
-      ..close();
-    canvas.drawPath(
-      humanEye,
-      Paint()
-        ..color = red.withValues(alpha: 0.65)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-    );
-    canvas.drawPath(humanEye, Paint()..color = const Color(0xFF120A0E));
-    canvas.drawCircle(
-      Offset(c.dx - r * 0.33, c.dy - r * 0.10),
-      r * 0.075,
-      Paint()..color = Color.lerp(red, Colors.white, 0.45)!,
-    );
-    canvas.drawCircle(
-      Offset(c.dx - r * 0.33, c.dy - r * 0.10),
-      r * 0.032,
-      Paint()..color = Colors.white,
-    );
-
-    // Правый глаз: кибернетическая оптика с прицелом.
-    final optic = Offset(c.dx + r * 0.33, c.dy - r * 0.10);
-    final opticGlow = Paint()
-      ..color = red.withValues(alpha: 0.5 + 0.25 * intensity)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
-    canvas.drawCircle(optic, r * 0.24, opticGlow);
-    canvas.drawCircle(
-      optic,
-      r * 0.22,
-      Paint()..color = const Color(0xFF06070C),
-    );
-    canvas.drawCircle(
-      optic,
-      r * 0.22,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = r * 0.055
-        ..color = red,
-    );
-    canvas.drawCircle(
-      optic,
-      r * 0.125,
-      Paint()..color = acid.withValues(alpha: 0.95),
-    );
-    canvas.drawCircle(optic, r * 0.06, Paint()..color = Colors.white);
-    final reticle = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = r * 0.04
-      ..strokeCap = StrokeCap.round
-      ..color = red;
-    for (final (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)]) {
-      canvas.drawLine(
-        optic.translate(dx * r * 0.12, dy * r * 0.12),
-        optic.translate(dx * r * 0.30, dy * r * 0.30),
-        reticle,
-      );
-    }
-
-    // Решётка рта: металлические зубы, у машины — с неоновой подсветкой.
-    final teeth = Paint()
-      ..strokeWidth = r * 0.075
-      ..strokeCap = StrokeCap.round
-      ..color = const Color(0xFF8D93AA);
-    final teethHot = Paint()
-      ..strokeWidth = r * 0.075
-      ..strokeCap = StrokeCap.round
-      ..color = red.withValues(alpha: 0.7 + 0.25 * intensity);
-    for (int i = 0; i < 5; i++) {
-      final x = c.dx + (i - 2) * r * 0.125;
-      canvas.drawLine(
-        Offset(x, c.dy + r * 0.30),
-        Offset(x, c.dy + r * 0.48),
-        x > splitX ? teethHot : teeth,
-      );
-    }
-
-    // Глянцевый блик по верхней левой скуле — металл читается объёмным.
-    canvas.drawPath(
-      Path()
-        ..moveTo(c.dx - r * 0.54, c.dy - r * 0.30)
-        ..quadraticBezierTo(
-          c.dx - r * 0.36,
-          c.dy - r * 0.64,
-          c.dx - r * 0.06,
-          c.dy - r * 0.68,
-        )
-        ..quadraticBezierTo(
-          c.dx - r * 0.34,
-          c.dy - r * 0.46,
-          c.dx - r * 0.46,
-          c.dy - r * 0.20,
-        )
+        ..moveTo(0, -6)
+        ..lineTo(1.7, 0)
+        ..lineTo(0, 11)
+        ..lineTo(-1.7, 0)
         ..close(),
-      Paint()..color = Colors.white.withValues(alpha: 0.42),
+      light,
     );
-    canvas.restore();
-
-    // Тонкий светлый контур маски.
+    canvas.drawCircle(const Offset(0, -9), 1.6, light);
+    light
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.25
+      ..strokeCap = StrokeCap.round;
     canvas.drawPath(
-      head,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = r * 0.045
-        ..strokeJoin = StrokeJoin.round
-        ..shader = SweepGradient(
-          transform: GradientRotation(phase * 2 * math.pi),
-          colors: [
-            Colors.white.withValues(alpha: 0.85),
-            red.withValues(alpha: 0.75),
-            Colors.white.withValues(alpha: 0.25),
-            acid.withValues(alpha: 0.75),
-            Colors.white.withValues(alpha: 0.85),
-          ],
-        ).createShader(headRect),
-    );
-
-    // Глитч-полосы: цифровой сбой срывает правую половину маски.
-    final glitch = Paint()
-      ..color = acid.withValues(alpha: 0.4 + 0.15 * intensity);
-    final glitchRed = Paint()
-      ..color = red.withValues(alpha: 0.45 + 0.15 * intensity);
-    canvas.save();
-    canvas.clipPath(head);
-    canvas.drawRect(
-      Rect.fromLTWH(c.dx + r * 0.02, c.dy - r * 0.30, r * 0.86, r * 0.07),
-      glitch,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(c.dx - r * 0.10, c.dy + r * 0.10, r * 0.9, r * 0.055),
-      glitchRed,
+      Path()
+        ..moveTo(-5, -13)
+        ..lineTo(-2, -10)
+        ..moveTo(5, -13)
+        ..lineTo(2, -10),
+      light,
     );
     canvas.restore();
-    canvas.drawRect(
-      Rect.fromLTWH(c.dx + r * 0.58, c.dy - r * 0.30, r * 0.22, r * 0.07),
-      glitch,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(c.dx + r * 0.56, c.dy + r * 0.10, r * 0.18, r * 0.055),
-      glitchRed,
-    );
   }
 
   @override

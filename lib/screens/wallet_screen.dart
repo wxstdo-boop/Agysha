@@ -1136,7 +1136,9 @@ class _WalletScreenState extends State<WalletScreen>
                   SmoothTyping(
                     controller: controller,
                     initialOpacity: .16,
+                    smoothCursor: true,
                     builder: (style) => TextFormField(
+                      showCursor: !SmoothTyping.animatedCaret(sheetContext),
                       selectionControls: SmoothTyping.balls(context),
                       style: style,
                       magnifierConfiguration:
@@ -1245,7 +1247,9 @@ class _WalletScreenState extends State<WalletScreen>
                   SmoothTyping(
                     controller: destinationController,
                     initialOpacity: .16,
+                    smoothCursor: true,
                     builder: (style) => TextFormField(
+                      showCursor: !SmoothTyping.animatedCaret(sheetContext),
                       selectionControls: SmoothTyping.balls(context),
                       style: style,
                       magnifierConfiguration:
@@ -1273,7 +1277,9 @@ class _WalletScreenState extends State<WalletScreen>
                   SmoothTyping(
                     controller: amountController,
                     initialOpacity: .16,
+                    smoothCursor: true,
                     builder: (style) => TextFormField(
+                      showCursor: !SmoothTyping.animatedCaret(sheetContext),
                       selectionControls: SmoothTyping.balls(context),
                       style: style,
                       magnifierConfiguration:
