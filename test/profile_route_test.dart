@@ -42,8 +42,9 @@ void main() {
     final profile = File('lib/screens/profile_screen.dart').readAsStringSync();
     expect(profile, contains('profile_wallet_button'));
     expect(profile, contains('profile_ataraxia_button'));
-    expect(profile, contains('Бесполезная Атараксия'));
+    expect(profile, contains('Дневник · Атараксия'));
     expect(profile, contains('AGYЛЁК для P2P'));
+    expect(profile, contains('profileRoute<void>(const DiaryScreen())'));
     expect(profile, contains('profileRoute<void>(const WalletScreen())'));
   });
 

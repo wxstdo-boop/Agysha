@@ -1781,10 +1781,14 @@ class _ProfileScreenState extends State<ProfileScreen>
                   ),
                     child: IconButton(
                       onPressed: () {
+                        if (violet) {
+                          Navigator.of(context).push(
+                            profileRoute<void>(const DiaryScreen()),
+                          );
+                          return;
+                        }
                         Navigator.of(context).push(
-                          profileRoute<void>(
-                            violet ? const DiaryScreen() : const WalletScreen(),
-                          ),
+                          profileRoute<void>(const WalletScreen()),
                         );
                       },
                       style: IconButton.styleFrom(

@@ -16,9 +16,9 @@ import 'diary_editor_sheet.dart';
 /// Личный дневник «Атараксия» в стиле профиля и кошелька,
 /// с мягкой фиолетовой отсветкой внутри.
 class DiaryScreen extends StatefulWidget {
-  const DiaryScreen({super.key, DiaryService? service}) : _service = service;
+  const DiaryScreen({super.key, this.service});
 
-  final DiaryService? _service;
+  final DiaryService? service;
 
   @override
   State<DiaryScreen> createState() => _DiaryScreenState();
@@ -41,7 +41,7 @@ class _DiaryScreenState extends State<DiaryScreen>
   @override
   void initState() {
     super.initState();
-    _diary = widget._service ?? DiaryService();
+    _diary = widget.service ?? DiaryService();
     _diary.addListener(_onChanged);
     if (!_diary.isLoaded) {
       _diary.load();
