@@ -1190,6 +1190,7 @@ class AgyshaAppState extends State<AgyshaApp>
   // switch to a hard-coded keyboard colour during pause or resume.
   int? _windowSurface;
   Timer? _windowSync;
+  Timer? _resumeMaintenance;
   final _lastSurfaceUpdate = Stopwatch()..start();
   void _syncWindowSurface(Color surface) {
     if (kIsWeb || !Platform.isAndroid) return;
@@ -2113,6 +2114,7 @@ class AgyshaAppState extends State<AgyshaApp>
 
   @override
   void dispose() {
+    _resumeMaintenance?.cancel();
     _windowSync?.cancel();
     if (identical(_currentAppState, this)) _currentAppState = null;
     _cancelIdleTasks();
@@ -2139,6 +2141,7 @@ class AgyshaAppState extends State<AgyshaApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
+    _resumeMaintenance?.cancel();
     _bootWatchdog?.cancel();
     // Уход в фон (погас экран / приложение свёрнуто): запоминаем, что при
     // возврате нужен PIN. Это закрывает обход блокировки «включил телефон —
@@ -2179,15 +2182,16 @@ class AgyshaAppState extends State<AgyshaApp>
       _savedOnHide = false;
       if (!_homePushed && _splashEpoch == 0) _armBootWatchdog();
       // Приложение снова на переднем плане.
-      // Баннер об обновлении, который в прошлый раз не встал (не было
-      // разрешения, канал был заблокирован), повторяем сразу — без сети и
-      // без ожидания суточной проверки.
-      unawaited(UpdateNotice.instance.notifyShadeFromCache());
-      // Система могла вернуть панель на номинал, пока приложение было в
-      // фоне (переключение задач, звонок). Режим просим заново и заодно
-      // перечитываем фактическую частоту окна.
-      DisplayMode.reapply();
-      unawaited(DisplayMode.readState());
+      // Leave the first frames to the returning route and PIN. A second
+      // lifecycle transition cancels this batch before it can touch the UI.
+      _resumeMaintenance = Timer(const Duration(milliseconds: 320), () {
+        if (!mounted) return;
+        unawaited(UpdateNotice.instance.notifyShadeFromCache());
+        DisplayMode.reapply();
+        unawaited(DisplayMode.readState());
+        if (!kIsWeb && Platform.isAndroid) AdaCallHistory.maintain();
+        unawaited(notificationService.refreshFullScreenGrant());
+      });
       // Системный UI (файл-пикер и т.п.) закрылся — флаг сбрасываем.
       systemUiActive = false;
       // Возврат асинхронный: сперва выясняем, не пережил ли движок смахивание
@@ -2215,7 +2219,6 @@ class AgyshaAppState extends State<AgyshaApp>
 
   /// Возврат на передний план из фона.
   Future<void> _onResumed() async {
-    if (!kIsWeb && Platform.isAndroid) AdaCallHistory.maintain();
     // Блокировку показываем ПЕРВОЙ и ДО любых `await`: `consumeTaskClosed`
     // и прочие platform-вызовы идут десятки миллисекунд, а всё это время
     // человек видел содержимое приложения до ввода PIN. Теперь PIN встаёт
@@ -2255,8 +2258,6 @@ class AgyshaAppState extends State<AgyshaApp>
     // В фоне тики таймеров замораживаются — при возврате пересчитываем
     // остаток по стенным часам, чтобы счётчик не отставал.
     TimerService().refreshFromClock();
-    // Keep the permission indicator in Settings current on resume.
-    unawaited(notificationService.refreshFullScreenGrant());
     // Тяжёлая перепланировка — НЕ на первый видимый кадр: сначала даём
     // кадру отрисоваться (addPostFrameCallback), и только если с прошлого
     // раза прошло больше [kResumeRescheduleGrace]. Иначе десятки

@@ -126,6 +126,9 @@ class PressScale extends StatefulWidget {
   /// A PIN-style key stretches its glass separately from the glyph.
   final Widget? keySurface;
 
+  /// Move only the backing plate, keeping selection anchors in screen space.
+  final bool fixedLabel;
+
   /// Finish the tilt pulse even on a short tap.
   final bool completeTapTilt;
 
@@ -219,6 +222,7 @@ class PressScale extends StatefulWidget {
     this.matchTiltTiming = false,
     this.softTilt = false,
     this.keySurface,
+    this.fixedLabel = false,
     this.completeTapTilt = false,
     this.surfaceStretch = .245,
     this.scrollAxis,
@@ -893,6 +897,7 @@ class _PressScaleState extends State<PressScale> {
         }
 
         final surface = widget.keySurface;
+        final fixed = widget.fixedLabel && surface != null;
         if (surface != null) {
           final glass = Matrix4.identity();
           if (v > 0 &&
@@ -904,33 +909,32 @@ class _PressScaleState extends State<PressScale> {
               widget.surfaceStretch * v,
             );
           }
-          content = Stack(
-            fit: StackFit.passthrough,
-            clipBehavior: Clip.none,
-            children: [
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: Transform(
-                    key: const ValueKey('key_glass'),
-                    transform: glass,
-                    alignment: Alignment.center,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        surface,
-                        if (widget.pressOverlay != null)
-                          widget.pressOverlay!(
-                            context,
-                            widget.smoothPressOverlay ? tintV : v,
-                          ),
-                      ],
-                    ),
+          final plate = Transform(
+            key: const ValueKey('key_glass'),
+            transform: glass,
+            alignment: Alignment.center,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                surface,
+                if (widget.pressOverlay != null)
+                  widget.pressOverlay!(
+                    context,
+                    widget.smoothPressOverlay ? tintV : v,
                   ),
-                ),
-              ),
-              content,
-            ],
+              ],
+            ),
           );
+          content = fixed
+              ? plate
+              : Stack(
+                  fit: StackFit.passthrough,
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fill(child: IgnorePointer(child: plate)),
+                    content,
+                  ],
+                );
         } else if (widget.pressOverlay != null) {
           // passthrough, а НЕ loose: Stack по умолчанию даёт детям СВОБОДНЫЕ
           // ограничения, и любой ребёнок, который сам не тянется на всю
@@ -1064,9 +1068,9 @@ class _PressScaleState extends State<PressScale> {
             !widget.artworkPerspective && s < 1) {
           // Give straight edges a smaller pull than the corners. The
           // spring-filtered contact point keeps the stretch continuous.
-          final swell = 1 + .6 * math.sin(math.pi * v);
-          final edge = (1 - s).clamp(0.0, .085) * tiltFade * .14;
-          applyPressStretch(matrix, currentTilt, (edge + depth * .62) * swell);
+          final swell = 1 + .85 * math.sin(math.pi * v);
+          final edge = ((1 - s) * .52 + .019 * v).clamp(0.0, .057) * tiltFade;
+          applyPressStretch(matrix, currentTilt, ((edge + depth * .75) * swell).clamp(0.0, .082));
         }
         if (tiltActive) {
           matrix.multiply(tiltMatrix);
@@ -1082,6 +1086,16 @@ class _PressScaleState extends State<PressScale> {
         );
         // A constant full-opacity wrapper still adds a compositing layer.
         // Branch on configuration only, never on a frame of the press.
+        if (fixed) {
+          return Stack(
+            fit: StackFit.passthrough,
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(child: IgnorePointer(child: surfaceTransform)),
+              child,
+            ],
+          );
+        }
         if (widget.pressedOpacity == 1) return surfaceTransform;
         return Opacity(
           opacity: 1.0 - (1.0 - widget.pressedOpacity) * v,

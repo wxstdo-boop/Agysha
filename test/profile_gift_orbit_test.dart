@@ -160,6 +160,7 @@ void main() {
     await tester.pump();
     expect(outline(avatarClip).contains(const Offset(48, 108)), isTrue);
     expect(outline(avatarClip).contains(const Offset(48, -12)), isFalse);
+    expect(tester.widget<ClipPath>(giftClip).clipBehavior, Clip.none);
     expect(outline(giftClip).contains(const Offset(48, -12)), isTrue);
     expect(outline(giftClip).contains(const Offset(48, 108)), isFalse);
     expect(outline(giftClip).contains(const Offset(80, -12)), isFalse);

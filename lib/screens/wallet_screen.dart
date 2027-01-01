@@ -1823,7 +1823,7 @@ class _WalletScreenState extends State<WalletScreen>
                     TiltLabel(
                       stable: true,
                       child: Text(
-                        'Powered by MetaMask🫶',
+                        'Powered by MetaMask Embedded Wallets🫶',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,

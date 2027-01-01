@@ -111,6 +111,8 @@ void main() {
             find.descendant(of: body, matching: find.byKey(ValueKey(key))),
           )
           .transform;
+      final label = find.descendant(of: body, matching: find.byType(SelectionArea));
+      final atRest = tester.getRect(label);
       final gesture = await tester.startGesture(
         tester.getRect(body).topLeft + const Offset(14, 11),
       );
@@ -118,6 +120,7 @@ void main() {
       for (var i = 0; i < 13; i++) {
         await tester.pump(const Duration(milliseconds: 16));
       }
+      expect(tester.getRect(label), atRest);
       final pose = matrix('press_scale_transform');
       expect(pose.entry(0, 0), lessThan(.98));
       expect(pose.entry(2, 0).abs(), greaterThan(.001));

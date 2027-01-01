@@ -111,7 +111,7 @@ class TaskService extends ChangeNotifier {
   Future<bool> addCategory(String name) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty ||
-        trimmed.length > 15 ||
+        trimmed.characters.length > 15 ||
         _categories.contains(trimmed)) {
       return false;
     }
@@ -124,13 +124,12 @@ class TaskService extends ChangeNotifier {
 
   Future<bool> renameCategory(String oldName, String newName) async {
     final trimmed = newName.trim();
-    if (trimmed.isEmpty ||
-        trimmed.length > 15 ||
-        _categories.contains(trimmed) ||
-        !_categories.contains(oldName)) {
+    final idx = _categories.indexOf(oldName);
+    if (idx < 0 || trimmed.isEmpty) return false;
+    if (oldName == trimmed) return true;
+    if (trimmed.characters.length > 15 || _categories.contains(trimmed)) {
       return false;
     }
-    final idx = _categories.indexOf(oldName);
     _categories[idx] = trimmed;
     for (final t in _tasks) {
       if (t.category == oldName) t.category = trimmed;
