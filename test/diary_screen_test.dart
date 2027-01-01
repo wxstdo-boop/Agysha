@@ -184,6 +184,7 @@ void main() {
           mood: DiaryMood.calm,
         );
         await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
         expect(find.text('Утренний фокус'), findsNothing);
         expect(find.text('Вечернее спокойствие'), findsOneWidget);

@@ -483,8 +483,9 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
           // строку убираем из раскладки сразу, как только её отдали наружу.
           if (_notified) return const SizedBox.shrink();
           final returning = _returning;
-          if (returning == null || MediaQuery.disableAnimationsOf(context))
+          if (returning == null || MediaQuery.disableAnimationsOf(context)) {
             return content;
+          }
           final progress = returning.drive(
             CurveTween(curve: Curves.easeInOutSine),
           );
