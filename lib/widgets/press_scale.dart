@@ -117,6 +117,7 @@ class PressScale extends StatefulWidget {
   final bool artworkPerspective;
   /// Project a flat sprite without carrying negative depth into its opacity layer.
   final bool planarSprite;
+  final bool elasticEdges;
   final bool matchTiltTiming;
 
   /// Use the slower PIN-key tilt and a small directional stretch.
@@ -214,6 +215,7 @@ class PressScale extends StatefulWidget {
     this.enableTilt = true,
     this.artworkPerspective = false,
     this.planarSprite = false,
+    this.elasticEdges = true,
     this.matchTiltTiming = false,
     this.softTilt = false,
     this.keySurface,
@@ -1058,7 +1060,7 @@ class _PressScaleState extends State<PressScale> {
         if (s != 1 || depth != 0) {
           matrix.scaleByDouble(s - depth, s - depth, 1.0, 1.0);
         }
-        if (tiltActive && surface == null && !widget.tiltDepthOnly &&
+        if (tiltActive && widget.elasticEdges && surface == null && !widget.tiltDepthOnly &&
             !widget.artworkPerspective && s < 1) {
           // Give straight edges a smaller pull than the corners. The
           // spring-filtered contact point keeps the stretch continuous.
