@@ -259,9 +259,22 @@ class _SlidingPickerState<T> extends State<SlidingPicker<T>>
               // Во время тяги позиция не является конечным выбором.
               _userDragging = true;
             } else {
-              // Баллистика ещё проходит промежуточные страницы. Ждём
-              // ScrollEnd, чтобы флип применил только конечный пункт.
               _cancelPendingApply();
+              // The first ballistic delta gives the direction in page
+              // coordinates. PageScrollPhysics snaps to the next integer
+              // in that direction. Do not wait for the long spring tail.
+              if (widget.matchDrag && _userDragging && !_spring.isRunning &&
+                  _ctrl.hasClients && (notification.scrollDelta ?? 0) != 0) {
+                final page = _ctrl.page;
+                if (page != null) {
+                  final target = (notification.scrollDelta! > 0 ? page.ceil() : page.floor())
+                      .clamp(0, widget.items.length - 1);
+                  if (target != _lastAppliedIndex && widget.items[target] != widget.selected) {
+                    _lastAppliedIndex = target;
+                    widget.onChanged(widget.items[target]);
+                  }
+                }
+              }
             }
           } else if (notification is ScrollEndNotification) {
             _userDragging = false;

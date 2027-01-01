@@ -763,6 +763,46 @@ class _HomeScreenState extends State<HomeScreen>
     _pageSpring.to(index.toDouble(), maxPage: (_pagesCount - 1).toDouble());
   }
 
+  late final _sectionPages = <Widget>[
+    _PageTickerGate(
+      index: 0,
+      page: _railPage,
+      child: RepaintBoundary(
+        child: AlarmsScreen(scrollOffset: sectionScrollOffset, pillIndex: 0),
+      ),
+    ),
+    _PageTickerGate(
+      index: 1,
+      page: _railPage,
+      child: RepaintBoundary(
+        child: HabitsScreen(scrollOffset: sectionScrollOffset, pillIndex: 1),
+      ),
+    ),
+    _PageTickerGate(
+      index: 2,
+      page: _railPage,
+      child: RepaintBoundary(
+        child: TasksScreen(scrollOffset: sectionScrollOffset, pillIndex: 2),
+      ),
+    ),
+      _PageTickerGate(
+        index: 3,
+        page: _railPage,
+        child: RepaintBoundary(
+          // Тот же вход, что у привычек/задач/будильников: без
+          // отдельного слайда поверх общей карусели. Свой _SectionReveal
+          // делал проверки единственным разделом с «двойным» движением
+          // (слайд PageView + собственный подъём содержимого).
+          child: RealityChecksScreen(
+            scrollOffset: sectionScrollOffset,
+            pillIndex: 3,
+          ),
+        ),
+      ),
+  ];
+
+  late final _basePages = _sectionPages.take(3).toList(growable: false);
+
   @override
   Widget build(BuildContext context) {
     final rcSvc = RealityCheckService();
@@ -798,45 +838,7 @@ class _HomeScreenState extends State<HomeScreen>
       });
     }
 
-    final screens = <Widget>[
-      _PageTickerGate(
-        index: 0,
-        page: _railPage,
-        child: RepaintBoundary(
-          child: AlarmsScreen(scrollOffset: sectionScrollOffset, pillIndex: 0),
-        ),
-      ),
-      _PageTickerGate(
-        index: 1,
-        page: _railPage,
-        child: RepaintBoundary(
-          child: HabitsScreen(scrollOffset: sectionScrollOffset, pillIndex: 1),
-        ),
-      ),
-      _PageTickerGate(
-        index: 2,
-        page: _railPage,
-        child: RepaintBoundary(
-          child: TasksScreen(scrollOffset: sectionScrollOffset, pillIndex: 2),
-        ),
-      ),
-      if (rcOn || sectionRcLeaving.value)
-        _PageTickerGate(
-          index: 3,
-          page: _railPage,
-          child: RepaintBoundary(
-            // Тот же вход, что у привычек/задач/будильников: без
-            // отдельного слайда поверх общей карусели. Свой _SectionReveal
-            // делал проверки единственным разделом с «двойным» движением
-            // (слайд PageView + собственный подъём содержимого).
-            child: RealityChecksScreen(
-              scrollOffset: sectionScrollOffset,
-              pillIndex: 3,
-            ),
-          ),
-        ),
-    ];
-
+    final screens = rcTab ? _sectionPages : _basePages;
     _pagesCount = screens.length;
     // Таблетка обязана знать РОВНО столько разделов, сколько страниц. Если
     // состав поменялся мимо `_publishSectionCount`, в отладочной сборке

@@ -1285,6 +1285,7 @@ class _TasksScreenState extends State<TasksScreen>
         // на будильниках есть, а здесь карточка читалась плоской.
         enableTilt: true,
         liquidCard: true,
+        smoothPressOverlay: true,
         matchTiltTiming: true,
         duration: const Duration(milliseconds: 550),
         releaseDuration: const Duration(milliseconds: 765),
@@ -1292,6 +1293,7 @@ class _TasksScreenState extends State<TasksScreen>
           builder: (context) => Card(
             key: ValueKey(task.id),
             elevation: 0,
+              clipBehavior: Clip.antiAlias,
             shape: RoundedRectangleBorder(
               side: BorderSide(
                 color: Theme.of(
@@ -1310,7 +1312,7 @@ class _TasksScreenState extends State<TasksScreen>
             // поверх карточки и «накрывал» значки полупрозрачной плёнкой).
             child: PressTintBehind(
               radius: BorderRadius.circular(20),
-              strength: 0.06,
+              strength: 0.10,
               child: Row(
                 children: [
                   // Значок подсказывает, что всю карточку можно удержать

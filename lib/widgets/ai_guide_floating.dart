@@ -1023,7 +1023,7 @@ class _MiniBubble extends StatelessWidget {
               0.88,
         ),
         child: PressScale(
-          pressedScale: .972,
+          pressedScale: .94,
           fixedLabel:true,
           duration:const Duration(milliseconds:420),
           releaseDuration:const Duration(milliseconds:630),

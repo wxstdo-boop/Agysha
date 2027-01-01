@@ -557,6 +557,7 @@ class ArtifactEmblem extends StatelessWidget {
       tween: ColorTween(end: targetColor),
       builder: (context, animColor, _) {
         final activeColor = animColor ?? targetColor;
+        final openwork = giftId == 'golden_bell' || giftId == 'ada_neural_shard';
         return SizedBox(
           width: size,
           height: size,
@@ -592,7 +593,7 @@ class ArtifactEmblem extends StatelessWidget {
               ),
               // Камень-медальон: свет сверху-слева, цветное тело, тёмная
               // оправа снизу. Радиальный градиент даёт объём без размытий.
-              Container(
+              if (!openwork) Container(
                 width: size * 0.74,
                 height: size * 0.74,
                 decoration: BoxDecoration(
@@ -623,22 +624,22 @@ class ArtifactEmblem extends StatelessWidget {
               ),
               // Металлический кант, верхний блик и нижний отсвет: один дешёвый
               // painter вместо десятка вложенных контейнеров.
-              Positioned.fill(
+              if (!openwork) Positioned.fill(
                 child: IgnorePointer(
                   child: CustomPaint(
                     painter: _EmblemBevelPainter(color: activeColor),
                   ),
                 ),
               ),
-              Positioned.fill(
+              if (!openwork) Positioned.fill(
                 child: IgnorePointer(
                   child: CustomPaint(painter: const _MatteMedallion()),
                 ),
               ),
               _raisedMark(
                 SizedBox(
-                  width: size * 0.60,
-                  height: size * 0.60,
+                  width: size * (openwork ? .79 : .60),
+                  height: size * (openwork ? .79 : .60),
                   child: CustomPaint(
                     painter: SharpArtifactPainter(
                       giftId: giftId,
@@ -1105,67 +1106,53 @@ class SharpArtifactPainter extends CustomPainter {
           4,
         );
       case 'golden_bell':
+        const bronze = Color(0xff984415);
+        line(Path()..moveTo(0,-29)..lineTo(0,-41), gold[1], 5);
+        line(Path()..moveTo(-5,-42)..lineTo(5,-42), ivory, 4);
         mirror(() {
-          line(
-            Path()
-              ..moveTo(17, 29)
-              ..lineTo(26, 39),
-            gold[1],
-            7,
-          );
-          enamel(
-            Path()
-              ..moveTo(10, -36)
-              ..cubicTo(25, -56, 52, -29, 40, -15)
-              ..close(),
-            gold,
-          );
+          line(Path()..moveTo(15,29)..lineTo(24,41), bronze, 8);
+          line(Path()..moveTo(14,28)..lineTo(23,40), gold[1], 4);
+          enamel(Path()..moveTo(11,-36)..cubicTo(24,-56,54,-32,41,-14)..close(),gold);
+          line(Path()..moveTo(13,-35)..lineTo(40,-15),bronze,3);
+          line(Path()..moveTo(21,-40)..quadraticBezierTo(29,-42,35,-35),ivory,2);
         });
-        enamel(disk(0, 3, 35), gold);
-        dot(0, 3, 28, ink);
-        dot(0, 3, 24, ivory);
-        line(
-          Path()
-            ..moveTo(0, -13)
-            ..lineTo(0, 3)
-            ..lineTo(12, 10),
-          ink,
-          5,
-        );
-        dot(0, 3, 4, const Color(0xfff04d32));
-      case 'ada_neural_shard':
-        for (var i = 0; i < 4; i++) {
-          for (final x in [-16.0, 0.0, 16.0]) {
-            line(
-              Path()
-                ..moveTo(x, -27)
-                ..lineTo(x, -41),
-              gold[1],
-              6,
-            );
-          }
-          canvas.rotate(math.pi / 2);
+        enamel(disk(0,4,35),gold);
+        enamel(disk(0,4,28),const [Color(0xfffffbeb), Color(0xffffe8ad),Color(0xfff7bb65)],edge:bronze);
+        canvas.save();
+        canvas.translate(0,4);
+        for(var i=0;i<12;i++) {
+          line(Path()..moveTo(0,-24)..lineTo(0,i%3==0?-19:-22),bronze,i%3==0?3:1.8);
+          canvas.rotate(math.pi/6);
         }
-        Path core(double side, double radius) => Path()
-          ..addRRect(
-            RRect.fromRectAndRadius(
-              Rect.fromCenter(center: Offset.zero, width: side, height: side),
-              Radius.circular(radius),
-            ),
-          );
-        enamel(core(64, 18), gold);
-        canvas.drawPath(core(50, 14), Paint()..color = ink);
-        enamel(
-          Path()
-            ..moveTo(0, -21)
-            ..quadraticBezierTo(3, -4, 21, 0)
-            ..quadraticBezierTo(3, 4, 0, 21)
-            ..quadraticBezierTo(-3, 4, -21, 0)
-            ..quadraticBezierTo(-3, -4, 0, -21)
-            ..close(),
-          gold,
-        );
-        dot(14, -14, 3, ivory);
+        line(Path()..moveTo(-10,-7)..lineTo(0,0)..lineTo(12,-12),const Color(0xff692c42),4);
+        line(Path()..moveTo(0,0)..lineTo(5,17),const Color(0xffe04b3f),1.8);
+        enamel(disk(0,0,4),gold,edge:bronze);
+        canvas.restore();
+      case 'ada_neural_shard':
+        const cyan=Color(0xff8ffbff);
+        const violet=Color(0xff5631af);
+        for(var i=0;i<4;i++) {
+          for(final x in [-15.0,0.0,15.0]){
+            final end=x==0?-44.0:-40.0;
+            line(Path()..moveTo(x,-26)..lineTo(x,end),violet,5);
+            line(Path()..moveTo(x,-26)..lineTo(x,end),cyan,2.4);
+            dot(x,end,3.2,ivory);
+          }
+          canvas.rotate(math.pi/2);
+        }
+        Path core(double side,double r)=>Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCenter(center:Offset.zero,width:side,height:side),Radius.circular(r)));
+        enamel(core(64,15),const [Color(0xffccfbff),Color(0xff7fceff),Color(0xff7443c7)],edge:cyan);
+        enamel(core(51,11),const [Color(0xff7654c8),Color(0xff4855c2),Color(0xffae75ed)],edge:violet);
+        for(var i=0;i<4;i++){
+          dot(-19,-19,2.3,cyan);
+          line(Path()..moveTo(-20,-10)..lineTo(-15,-10)..lineTo(-10,-5),cyan,1.6);
+          canvas.rotate(math.pi/2);
+        }
+        final gem=Path()..moveTo(0,-20)..lineTo(14,0)..lineTo(0,20)..lineTo(-14,0)..close();
+        enamel(gem, const [Color(0xffffffff),Color(0xff5ceaff),Color(0xffae73ff)],edge:cyan);
+        canvas.drawPath(Path()..moveTo(0,-18)..lineTo(13,0)..lineTo(0,5)..close(),Paint()..color=const Color(0xff7e72f2));
+        canvas.drawPath(Path()..moveTo(-13,0)..lineTo(0,5)..lineTo(0,18)..close(),Paint()..color=const Color(0xff528deb));
+        dot(-3,-5,2.6,ivory);
       case 'samurai_visor':
         enamel(
           Path()

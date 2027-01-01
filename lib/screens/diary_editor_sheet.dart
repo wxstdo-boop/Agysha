@@ -189,7 +189,7 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
       controller: controller,
       smoothCursor: true,
       enabled: !body || !_longText,
-      animateHeight: !tag && !_longText,
+      animateHeight: false,
       glyphLimit: body ? 2400 : null,
       style: TextStyle(
         fontSize: body ? 17 : 18,
@@ -206,12 +206,8 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
           showCursor: !SmoothTyping.animatedCaret(ctx),
           selectionControls: SmoothTyping.balls(ctx),
           contextMenuBuilder: minimalContextMenuBuilder,
-          minLines: body ? 6 : 1,
-          maxLines: body
-              ? 12
-              : tag
-              ? 1
-              : 3,
+          minLines: body ? 7 : 1,
+          maxLines: body ? 7 : 1,
           maxLength: limit,
           buildCounter:
               (
@@ -380,22 +376,56 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
                     const SizedBox(height: 14),
                     PressScale(
                       pressedScale: .94,
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xE56E43D5),
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size(0, 52),
-                        ),
-                        onPressed: _ready ? _submit : null,
-                        child: Text(
-                          editing
-                              ? 'Сохранить изменения'
-                              : 'Сохранить в дневник',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 17,
-                          ),
-                        ),
+                      enabled: _ready,
+                      child: TweenAnimationBuilder<double>(
+                        duration: const Duration(milliseconds: 375),
+                        curve: Curves.easeInOutSine,
+                        tween: Tween(end: _ready ? 1.0 : 0.0),
+                        builder: (_, t, child) {
+                          final ink = Color.lerp(
+                            cs.onSurface.withValues(alpha: .44),
+                            const Color(0xD9FFFFFF),
+                            t,
+                          )!;
+                          return DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: Radii.pillAll,
+                              gradient: LinearGradient(
+                                colors: [
+                                  Color.lerp(
+                                    cs.onSurface.withValues(alpha: .07),
+                                    const Color(0xff8254d5),
+                                    t,
+                                  )!,
+                                  Color.lerp(
+                                    cs.onSurface.withValues(alpha: .09),
+                                    const Color(0xff5934b4),
+                                    t,
+                                  )!,
+                                ],
+                              ),
+                            ),
+                            child: TextButton(
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(0, 54),
+                              ),
+                              onPressed: _ready ? _submit : null,
+                              child: TiltLabel(
+                                stable: true,
+                                child: Text(
+                                  editing
+                                      ? 'Сохранить изменения'
+                                      : 'Сохранить в дневник',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 17,
+                                    color: ink,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ],
@@ -452,88 +482,125 @@ class DiaryKinds extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        for (final k in DiaryKind.values) ...[
-          if (k == DiaryKind.dream) const SizedBox(width: 8),
-          Expanded(
-            child: PressScale(
-              pressedScale: .94,
-              child: Semantics(
-                button: true,
-                selected: value == k,
-                child: GestureDetector(
-                  onTap: () {
-                    if (value != k) {
-                      Haptics.select();
-                      onChanged(k);
-                    }
-                  },
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: Radii.pillAll,
+        color: cs.onSurface.withValues(alpha: .052),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: AnimatedAlign(
+                alignment: value == DiaryKind.dream
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft,
+                duration: const Duration(milliseconds: 405),
+                curve: Curves.easeInOutCubic,
+                child: FractionallySizedBox(
+                  widthFactor: .5,
+                  heightFactor: 1,
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 450),
+                    duration: const Duration(milliseconds: 415),
                     curve: Curves.easeInOutSine,
-                    padding: const EdgeInsets.symmetric(horizontal: 9),
-                    height: 55,
                     decoration: BoxDecoration(
                       borderRadius: Radii.pillAll,
-                      color: value == k
-                          ? const Color(0x426F42DF)
-                          : cs.onSurface.withValues(alpha: .05),
-                      border: Border.all(
-                        width: 1.4,
-                        color: value == k
-                            ? const Color(0x999F83FF)
-                            : cs.onSurface.withValues(alpha: .10),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: value == DiaryKind.dream
+                            ? const [Color(0x596776E9), Color(0x427C4BCA)]
+                            : const [Color(0x5DA068D7), Color(0x437C51BB)],
                       ),
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              Icon(
-                                k.icon,
-                                size: 22,
-                                color: cs.onSurface.withValues(alpha: .76),
-                              ),
-                              Positioned(
-                                top: -3,
-                                right: -5,
-                                child: Icon(
-                                  k == DiaryKind.dream
-                                      ? Icons.auto_awesome
-                                      : Icons.wb_sunny_rounded,
-                                  size: 10,
-                                  color: const Color(0xFFAC86FF),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(width: 10),
-                          TiltLabel(
-                            stable: true,
-                            child: Text(
-                              k.label,
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                color: cs.onSurface.withValues(alpha: .82),
-                              ),
-                            ),
-                          ),
-                        ],
+                      border: Border.all(
+                        width: 1.25,
+                        color: const Color(0x739F83FF),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
-      ],
+            Row(
+              children: [
+                for (final k in DiaryKind.values)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: value == k,
+                      child: PressScale(
+                        pressedScale: .944,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            if (value != k) {
+                              Haptics.select();
+                              onChanged(k);
+                            }
+                          },
+                          child: SizedBox(
+                            height: 50,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: AnimatedOpacity(
+                                  duration: const Duration(milliseconds: 310),
+                                  opacity: value == k ? .90 : .63,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Stack(
+                                        clipBehavior: Clip.none,
+                                        children: [
+                                          Icon(
+                                            k.icon,
+                                            size: 22,
+                                            color: cs.onSurface,
+                                          ),
+                                          Positioned(
+                                            top: -3,
+                                            right: -5,
+                                            child: Icon(
+                                              k == DiaryKind.dream
+                                                  ? Icons.auto_awesome
+                                                  : Icons.wb_sunny_rounded,
+                                              size: 11,
+                                              color: const Color(0xffaa85ff),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(width: 10),
+                                      TiltLabel(
+                                        stable: true,
+                                        child: Text(
+                                          k.label,
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w800,
+                                            color: cs.onSurface,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

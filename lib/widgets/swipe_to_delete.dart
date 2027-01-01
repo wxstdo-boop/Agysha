@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
 import '../utils/motion_prefs.dart';
-import 'tilt_surface.dart';
 
 /// Свайп-удаление влево: карточка едет 1:1 за пальцем, а красная плашка
 /// ПРОЯВЛЯЕТСЯ по ходу жеста.
@@ -162,13 +161,14 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
   void initState() {
     super.initState();
     final entry = SwipeToDelete._entries.remove(widget.dismissKey);
-    if (entry != null && entry.expiry.isAfter(DateTime.now()) && !MotionPrefs.shouldReduceMotion) {
+    if (entry != null &&
+        entry.expiry.isAfter(DateTime.now()) &&
+        !MotionPrefs.shouldReduceMotion) {
       _fromSwipe = entry.fromSwipe;
       _returning = AnimationController(
         vsync: this,
         duration: Duration(milliseconds: _fromSwipe ? 490 : 340),
-      )
-        ..forward();
+      )..forward();
     }
     _move =
         AnimationController(
@@ -241,6 +241,8 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     widget.onDismissed?.call(DismissDirection.endToStart);
   }
 
+  bool _closingToZero = false;
+
   void _onDragStart(DragStartDetails details) {
     if (_dismissed || _collapsing || _confirming) return;
     // Высоту строки снимаем здесь, а не в начале схлопывания: там мы внутри
@@ -248,6 +250,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     _collapseFromHeight = context.size?.height ?? 0;
     _move.stop();
     _dismissPending = false;
+    _closingToZero = false;
     _dragTarget = _dragStartProgress = _move.value;
     _dragDx = 0;
   }
@@ -261,10 +264,16 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     // Keep direct tracking on opening. Absorb a large return delta instead
     // of teleporting the row to zero in the last pointer event.
     final gap = _move.value - _dragTarget;
-    if (gap > 0 && (_move.isAnimating || gap * _cardWidth > 18) &&
-        !MotionPrefs.shouldReduceMotion) {
-      _move.animateTo(_dragTarget, duration: _scaled(275 + 270 * gap),
-          curve: Curves.easeOutCubic);
+    if (gap * _cardWidth > 18 && !MotionPrefs.shouldReduceMotion) {
+      // Repeated updates after crossing the origin must not restart
+      // the same close on every pointer event.
+      if (_dragTarget == 0 && _move.isAnimating && _closingToZero) return;
+      _closingToZero = _dragTarget == 0;
+      _move.animateTo(
+        _dragTarget,
+        duration: _scaled(170 + 320 * gap),
+        curve: Curves.easeOutCubic,
+      );
     } else {
       _move.value = _dragTarget;
     }
@@ -371,32 +380,65 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
             : MediaQuery.sizeOf(context).width;
         final inset = widget.inset.resolve(TextDirection.ltr);
         _cardWidth = (_width - inset.horizontal).clamp(1.0, _width);
-        final content = AnimatedBuilder(
-          // Слушаем и _move, и _resize: плашка удаления гаснет вместе с
-          // ужатием строки, а не остаётся красным прямоугольником до конца.
-          animation: Listenable.merge([_move, _resize]),
-          builder: (context, _) {
-            final p = _move.value;
-            // Drive both deformation and return from the same distance.
-            // A reversal never starts a second animation or resets the pose.
-            final pull = MotionPrefs.shouldReduceMotion || MediaQuery.disableAnimationsOf(context)
-                ? 0.0
-                 : .023 * Curves.easeInOutSine.transform((p / .32).clamp(0.0, 1.0)) *
-                    Curves.easeInOutSine.transform(((1 - p) / .32).clamp(0.0, 1.0));
-            return SwipeToDeleteScope(
-              isSwiping: p > 0.002,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                // `down`, а не `start`: смещение считается от точки
-                // касания, и карточка идёт за пальцем с первого пикселя,
-                // без «заедания» на touch slop. Конфликт с долгим нажатием
-                // (перетаскивание) снят не здесь, а флагом [enabled]:
-                // пока карточка едет, свайп выключен целиком.
-                dragStartBehavior: DragStartBehavior.down,
-                onHorizontalDragStart: widget.enabled ? _onDragStart : null,
-                onHorizontalDragUpdate: widget.enabled ? _onDragUpdate : null,
-                onHorizontalDragEnd: widget.enabled ? _onDragEnd : null,
-                onHorizontalDragCancel: widget.enabled ? _onDragCancel : null,
+        final action = RepaintBoundary(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.delete_outline_rounded,
+                color: Colors.white,
+                size: 22,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                Translations.deleteOf(context),
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.clip,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                  letterSpacing: .2,
+                ),
+              ),
+            ],
+          ),
+        );
+        final content = GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          // `down`, а не `start`: смещение считается от точки
+          // касания, и карточка идёт за пальцем с первого пикселя,
+          // без «заедания» на touch slop. Конфликт с долгим нажатием
+          // (перетаскивание) снят не здесь, а флагом [enabled]:
+          // пока карточка едет, свайп выключен целиком.
+          dragStartBehavior: DragStartBehavior.down,
+          onHorizontalDragStart: widget.enabled ? _onDragStart : null,
+          onHorizontalDragUpdate: widget.enabled ? _onDragUpdate : null,
+          onHorizontalDragEnd: widget.enabled ? _onDragEnd : null,
+          onHorizontalDragCancel: widget.enabled ? _onDragCancel : null,
+          child: AnimatedBuilder(
+            // Слушаем и _move, и _resize: плашка удаления гаснет вместе с
+            // ужатием строки, а не остаётся красным прямоугольником до конца.
+            animation: Listenable.merge([_move, _resize]),
+            child: RepaintBoundary(child: widget.child),
+            builder: (context, card) {
+              final p = _move.value;
+              // Drive both deformation and return from the same distance.
+              // A reversal never starts a second animation or resets the pose.
+              final pull =
+                  MotionPrefs.shouldReduceMotion ||
+                      MediaQuery.disableAnimationsOf(context)
+                  ? 0.0
+                  : .023 *
+                        Curves.easeInOutSine.transform(
+                          (p / .32).clamp(0.0, 1.0),
+                        ) *
+                        Curves.easeInOutSine.transform(
+                          ((1 - p) / .32).clamp(0.0, 1.0),
+                        );
+              return SwipeToDeleteScope(
+                isSwiping: p > 0.002,
                 child: Stack(
                   key: widget.dismissKey,
                   // Карточка уезжает за границы блока, как и у [Dismissible].
@@ -413,27 +455,27 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
                           : Opacity(
                               opacity: _collapsing
                                   ? (1 - _resizeT.value).clamp(0.0, 1.0)
-                                  : Curves.easeOutSine.transform((p / .06).clamp(0.0,1.0)),
-                              child: _buildBackground(context, p, pull),
+                                  : Curves.easeOutSine.transform(
+                                      (p / .06).clamp(0.0, 1.0),
+                                    ),
+                              child: _buildBackground(context, p, pull, action),
                             ),
                     ),
                     // Свой слой: при драге меняется только смещение
                     // отрисованной карточки, а не перерисовка стекла и
                     // фона за ней — на слабом железе это и давало рывки.
-                    TiltSurface(
-                      sharedPress: true,
+                    Transform(
+                      alignment: Alignment.center,
                       transform: Matrix4.identity()
                         ..setTranslationRaw(-p * _cardWidth, 0, 0)
                         ..scaleByDouble(1 + pull, 1 - .46 * pull, 1, 1),
-                      child: RepaintBoundary(
-                        child: widget.child,
-                      ),
+                      child: card,
                     ),
                   ],
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         );
 
         if (!_collapsing) {
@@ -441,15 +483,26 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
           // строку убираем из раскладки сразу, как только её отдали наружу.
           if (_notified) return const SizedBox.shrink();
           final returning = _returning;
-          if (returning == null || MediaQuery.disableAnimationsOf(context)) return content;
-          final progress = returning.drive(CurveTween(curve: Curves.easeInOutSine));
+          if (returning == null || MediaQuery.disableAnimationsOf(context)) {
+            return content;
+          }
+          final progress = returning.drive(
+            CurveTween(curve: Curves.easeInOutSine),
+          );
           return SizeTransition(
             sizeFactor: progress,
             alignment: Alignment.topCenter,
             child: FadeTransition(
               opacity: progress,
               child: SlideTransition(
-                position: progress.drive(Tween(begin: _fromSwipe ? const Offset(-.09, 0) : const Offset(0, .04), end: Offset.zero)),
+                position: progress.drive(
+                  Tween(
+                    begin: _fromSwipe
+                        ? const Offset(-.09, 0)
+                        : const Offset(0, .04),
+                    end: Offset.zero,
+                  ),
+                ),
                 child: content,
               ),
             ),
@@ -493,7 +546,12 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     );
   }
 
-  Widget _buildBackground(BuildContext context, double p, double pull) {
+  Widget _buildBackground(
+    BuildContext context,
+    double p,
+    double pull,
+    Widget action,
+  ) {
     final opacity = (0.40 + 0.60 * p).clamp(0.0, 1.0);
     // Scale about the outer centre moves the painted right edge by
     // this amount. Keep the red action flush, including asymmetric insets.
@@ -533,29 +591,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
                     alignment: Alignment.centerRight,
                     minWidth: 0,
                     maxWidth: double.infinity,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.delete_outline_rounded,
-                          color: Colors.white.withValues(alpha: opacity),
-                          size: 22,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          Translations.deleteOf(context),
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.clip,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: opacity),
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13.5,
-                            letterSpacing: 0.2,
-                          ),
-                        ),
-                      ],
-                    ),
+                    child: Opacity(opacity: opacity, child: action),
                   ),
                 ),
               ),

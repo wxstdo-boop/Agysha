@@ -228,7 +228,10 @@ class MainActivity : AudioServiceActivity() {
         val view = findViewById<android.view.View>(
             io.flutter.embedding.android.FlutterActivity.FLUTTER_VIEW_ID
         ) ?: return
-        val previous = view.alpha
+        // Keep the last committed system frame instead of toggling alpha
+        // and exposing a blank window. Only wait after a real surface loss.
+        val observer = view.viewTreeObserver
+        val gate = android.view.ViewTreeObserver.OnPreDrawListener { false }
         val timeout = Runnable { cancelReveal?.invoke() }
         val listener = object : io.flutter.embedding.engine.renderer.FlutterUiDisplayListener {
             override fun onFlutterUiDisplayed() { cancelReveal?.invoke() }
@@ -238,10 +241,11 @@ class MainActivity : AudioServiceActivity() {
             cancelReveal = null
             view.removeCallbacks(timeout)
             renderer.removeIsDisplayingFlutterUiListener(listener)
-            view.alpha = previous
+            if (observer.isAlive) observer.removeOnPreDrawListener(gate)
+            view.postInvalidateOnAnimation()
         }
-        view.alpha = 0f
-        view.postDelayed(timeout, 250L)
+        observer.addOnPreDrawListener(gate)
+        view.postDelayed(timeout, 100L)
         renderer.addIsDisplayingFlutterUiListener(listener)
     }
 

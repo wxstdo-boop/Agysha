@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/diary_entry.dart';
 import 'json_file.dart';
+import 'prefs.dart';
 
 /// Сервис личного дневника «Атараксия» с шифрованным локальным хранением.
 class DiaryService extends ChangeNotifier {
@@ -19,6 +20,23 @@ class DiaryService extends ChangeNotifier {
   }
 
   final bool _memoryOnly;
+  static const _sectionKey = 'diary_selected_kind';
+  DiaryKind _testKind = DiaryKind.life;
+
+  DiaryKind get selectedKind => _memoryOnly
+      ? _testKind
+      : globalPrefs.getString(_sectionKey) == DiaryKind.dream.name
+      ? DiaryKind.dream
+      : DiaryKind.life;
+
+  void selectKind(DiaryKind kind) {
+    if (_memoryOnly) {
+      _testKind = kind;
+    } else {
+      globalPrefs.setString(_sectionKey, kind.name);
+    }
+  }
+
   static const maxEntries = 80000;
   List<DiaryEntry>? _sorted;
 
@@ -125,6 +143,7 @@ class DiaryService extends ChangeNotifier {
   }
 
   Future<void> resetAll() async {
+    selectKind(DiaryKind.life);
     _entries = [];
     _snapshot = null;
     _loaded = false;
