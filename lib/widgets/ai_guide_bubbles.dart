@@ -121,6 +121,18 @@ class _MessageBubble extends StatelessWidget {
                   key: ValueKey('ada_body_${message.ts}'),
                   scrollAxis: Axis.vertical,
                   liquidCard: true,
+                  overlayDuration: const Duration(milliseconds: 850),
+                  smoothPressOverlay: true,
+                  pressOverlay: pressTintOverlay(
+                    BorderRadius.only(
+                      topLeft: Radius.circular(_isReward ? 18 : 20),
+                      topRight: Radius.circular(_isReward ? 18 : 20),
+                      bottomLeft: Radius.circular(isUser ? (_isReward ? 18 : 20) : 6),
+                      bottomRight: Radius.circular(isUser ? 6 : (_isReward ? 18 : 20)),
+                    ),
+                    color: isUser ? cs.onPrimaryContainer : cs.onSurface,
+                    strength: .085,
+                  ),
                   matchTiltTiming: true,
                   pressedScale: message.text.length > 480 ? .988 : .967,
                   minTapProgress: .58,

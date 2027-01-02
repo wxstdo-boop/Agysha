@@ -215,6 +215,8 @@ void main() {
     expect(backdrop, contains('surfaceSystemBars(brightness, surface)'));
     expect(backdrop, contains('ColoredBox(color: surface)'));
     expect(backdrop, isNot(contains('Image.asset')));
+    expect(backdrop, isNot(contains('CircularProgressIndicator')));
+    expect(startup, isNot(contains('_DelayedBootIndicator')));
   });
 
   test('Android launcher label uses Agysha in every locale', () {

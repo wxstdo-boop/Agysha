@@ -63,6 +63,10 @@ class _SplashScreenState extends State<SplashScreen>
   bool _paused = false;
   bool _sawIntro = false;
 
+  // Stick to one image source throughout this route, even if a late
+  // startup decode completes while the splash is already on screen.
+  final _logo = preDecodedLogo;
+
   /// Вступление доиграно, но растворение ждёт [SplashScreen.ready].
   bool _holdingForReady = false;
 
@@ -265,7 +269,8 @@ class _SplashScreenState extends State<SplashScreen>
     if (!_sawIntro && _readyDone) {
       _sawIntro = true;
       _armTimeout();
-      _controller.forward(from: .48);
+      // Keep the first visible frame on the same ramp after a stall.
+      _controller.forward(from: .42);
       return;
     }
     if (!_readyDone) {
@@ -401,13 +406,21 @@ class _SplashScreenState extends State<SplashScreen>
                   child: SizedBox.square(
                     key: const ValueKey('splash_glass_rim'),
                     dimension: 90,
-                    child: preDecodedLogo != null
+                    child: _logo != null
                         ? RawImage(
-                            image: preDecodedLogo,
+                            image: _logo,
                             filterQuality: FilterQuality.low,
                           )
                         : Image.asset(
                             'assets/splash_velvet.webp',
+                            gaplessPlayback: true,
+                            frameBuilder: (_, child, frame, sync) =>
+                                AnimatedOpacity(
+                                  opacity: frame == null ? 0 : 1,
+                                  duration: const Duration(milliseconds: 420),
+                                  curve: Curves.easeInOutSine,
+                                  child: child,
+                                ),
                             filterQuality: FilterQuality.low,
                           ),
                   ),
