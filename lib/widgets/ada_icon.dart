@@ -70,7 +70,7 @@ class _AdaIconState extends State<AdaIcon> with SingleTickerProviderStateMixin {
                   scale: scale,
                   child: CustomPaint(
                     size: Size.square(widget.size),
-                    painter: _AdaSparkPainter(glow: pulse),
+                    painter: AdaSparkPainter(glow: pulse),
                   ),
                 ),
               );
@@ -85,11 +85,12 @@ class _AdaIconState extends State<AdaIcon> with SingleTickerProviderStateMixin {
 /// Рисует искринку Ады: мягкое свечение, тело-звезда с вогнутыми бёдрами,
 /// глазки с бликами. Всё — чистые заливки без размытий тел (кроме одного
 /// подсвеча), чтобы дёшево рендерилось и на слабых Adreno.
-class _AdaSparkPainter extends CustomPainter {
+class AdaSparkPainter extends CustomPainter {
   /// 0..1 — фаза «микания»: управляет яркостью свечения.
   final double glow;
 
-  const _AdaSparkPainter({required this.glow});
+  const AdaSparkPainter({required this.glow, this.compact = false});
+  final bool compact;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -97,10 +98,12 @@ class _AdaSparkPainter extends CustomPainter {
     final r = size.shortestSide / 2;
 
     // Мягкое свечение под звездой (вспыхивает по время «мигания»).
-    final glowPaint = Paint()
-      ..color = const Color(0xFFE91E63).withValues(alpha: 0.10 + 0.16 * glow)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
-    canvas.drawCircle(Offset(c.dx, c.dy + r * 0.10), r * 0.92, glowPaint);
+    if (!compact) {
+      final glowPaint = Paint()
+        ..color = const Color(0xFFE91E63).withValues(alpha: 0.10 + 0.16 * glow)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
+      canvas.drawCircle(Offset(c.dx, c.dy + r * 0.10), r * 0.92, glowPaint);
+    }
 
     // Тело-искринка: четыре луча, бёдра вогнуты к центру (quadratic).
     final waist = r * 0.24;
@@ -120,17 +123,19 @@ class _AdaSparkPainter extends CustomPainter {
     canvas.drawPath(body, bodyPaint);
 
     // Лёгкий блик по верхнему лучу — «жидкость» керамической глазури.
-    final sheen = Paint()
-      ..color = Colors.white.withValues(alpha: 0.28)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5);
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(c.dx - r * 0.16, c.dy - r * 0.52),
-        width: r * 0.22,
-        height: r * 0.5,
-      ),
-      sheen,
-    );
+    if (!compact) {
+      final sheen = Paint()
+        ..color = Colors.white.withValues(alpha: 0.28)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(c.dx - r * 0.16, c.dy - r * 0.52),
+          width: r * 0.22,
+          height: r * 0.5,
+        ),
+        sheen,
+      );
+    }
 
     // Глазки: два тёмных овала с белыми бликами.
     final eyePaint = Paint()..color = const Color(0xFF4A1024);
@@ -152,5 +157,6 @@ class _AdaSparkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_AdaSparkPainter oldDelegate) => oldDelegate.glow != glow;
+  bool shouldRepaint(AdaSparkPainter oldDelegate) =>
+      oldDelegate.glow != glow || oldDelegate.compact != compact;
 }

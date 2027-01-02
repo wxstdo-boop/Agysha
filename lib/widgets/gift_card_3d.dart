@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/physics.dart';
 
 import 'tilt_surface.dart';
+import 'ada_icon.dart';
 import '../l10n/translations.dart';
 import '../models/profile_gift.dart';
 import '../services/haptics.dart';
@@ -1141,56 +1142,21 @@ class SharpArtifactPainter extends CustomPainter {
         dot(0,0,2,pearl);
         canvas.restore();
       case 'ada_neural_shard':
-        // A sapphire die recessed in a two-tone, bevelled gold package.
-        const champagne = Color(0xffffe7ae);
-        const copper = Color(0xffa05d42);
-        const prism = Color(0xff94fff7);
-        const sapphire = Color(0xff272467);
-        Path die(double r, double cut) => Path()
-          ..moveTo(-r+cut,-r)..lineTo(r-cut,-r)..lineTo(r,-r+cut)
-          ..lineTo(r,r-cut)..lineTo(r-cut,r)..lineTo(-r+cut,r)
-          ..lineTo(-r,r-cut)..lineTo(-r,-r+cut)..close();
+        // A restrained chip outline around the same Ada mark used in settings.
+        const pins = Color(0xffcdafd8);
         canvas.save();
         for (var side = 0; side < 4; side++) {
-          for (final x in [-15.0, -5.0, 5.0, 15.0]) {
-            final terminal = RRect.fromRectAndRadius(
-              Rect.fromLTWH(x-3, -43, 6, 12), const Radius.circular(2));
-            enamel(Path()..addRRect(terminal), const [ivory,champagne,copper], edge:copper);
-            line(Path()..moveTo(x-1,-41)..lineTo(x-1,-38), ivory, 1.4);
+          for (final x in [-15.0, 0.0, 15.0]) {
+            line(Path()..moveTo(x, -32)..lineTo(x, -41), pins, 5);
           }
           canvas.rotate(math.pi / 2);
         }
-        final frame = die(36,12);
-        canvas.drawPath(frame, Paint()..shader=const SweepGradient(
-          colors: [champagne,copper,ivory,champagne,copper,ivory,copper,champagne],
-        ).createShader(frame.getBounds()));
-        line(frame, champagne, 1.2);
-        enamel(die(31,10),const [Color(0xff151940),sapphire,Color(0xff5d3c85)],edge:copper);
-        // Paired fine traces terminate in sapphire cabochons at the corners.
-        for (var side = 0; side < 4; side++) {
-          line(Path()..moveTo(-12,-27)..lineTo(12,-27)
-            ..lineTo(21,-18)..lineTo(21,-9)..lineTo(13,-1),champagne,1.5);
-          dot(21,-18,3.8,champagne);
-          dot(21,-18,2.4,sapphire);
-          dot(20,-19,1,prism);
-          canvas.rotate(math.pi / 2);
-        }
-        // Alternating facets are flat fills so the orbit version needs
-        // neither a blurred glow nor a full-size offscreen layer.
-        const cuts = [Color(0xffbcf8ff),Color(0xff5863f1),Color(0xffae85ff),
-          Color(0xff4b3999),Color(0xff6ba5ff),Color(0xff99fff4),
-          Color(0xff5863f1),Color(0xffd5b9ff)];
-        for (var n=0; n<8; n++) {
-          canvas.drawPath(Path()..moveTo(0,0)..lineTo(0,-22)
-            ..lineTo(15.56,-15.56)..close(), Paint()..color=cuts[n]);
-          canvas.rotate(math.pi/4);
-        }
-        enamel(die(14,8),const [Color(0xff193662),Color(0xff5d41b8),sapphire],edge:prism);
-        line(Path()..moveTo(-8,7)..lineTo(0,-9)..lineTo(8,7)
-          ..moveTo(-5,2)..lineTo(5,2),ivory,2.6);
-        dot(0,-9,3,prism);
-        dot(-8,7,2.6,champagne);
-        dot(8,7,2.6,champagne);
+        final plate = RRect.fromRectAndRadius(
+          const Rect.fromLTWH(-34, -34, 68, 68), const Radius.circular(15));
+        enamel(Path()..addRRect(plate),
+            const [Color(0xff493553), Color(0xff281e39)], edge: pins);
+        canvas.translate(-28,-28);
+        const AdaSparkPainter(glow: 0, compact: true).paint(canvas, const Size.square(56));
         canvas.restore();
       case 'samurai_visor':
         enamel(

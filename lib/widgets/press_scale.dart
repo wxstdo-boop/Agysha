@@ -339,6 +339,7 @@ class _PressScaleState extends State<PressScale> {
   /// 30–120 Гц плюс паузы) карточка шла рывками. Тикер считает по кадрам,
   /// а не по событиям, поэтому движение ровное на любом железе.
   Alignment _touchOrigin = Alignment.center;
+  double _touchWidth = 300;
   Offset _tiltTarget = Offset.zero;
   late final Ticker _tiltTicker;
   Duration _lastTiltTick = Duration.zero;
@@ -660,6 +661,7 @@ class _PressScaleState extends State<PressScale> {
     if (widget.liquidCard) {
       final size = context.size;
       if (size != null && !size.isEmpty) {
+        _touchWidth = size.width;
         _touchOrigin = Alignment(
           (2 * e.localPosition.dx / size.width - 1).clamp(-1.0, 1.0),
           (2 * e.localPosition.dy / size.height - 1).clamp(-1.0, 1.0),
@@ -951,7 +953,12 @@ class _PressScaleState extends State<PressScale> {
             } else if (widget.liquidCard && widget.elasticEdges) {
               // Stretch only the message plate. The shared transform still
               // carries the text, without shearing distances between glyphs.
-              applyPressStretch(glass, _tiltNotifier.value, .026 * v);
+              final point = _tiltNotifier.value;
+              final corner = (point.dx * point.dy).abs().clamp(0.0, 1.0);
+              final weight = corner * corner * (3 - 2 * corner);
+              // Keep the extension in logical pixels bounded on wide bubbles.
+              final extra = math.min(.056, 13 / math.max(1.0, _touchWidth));
+              applyPressStretch(glass, point, (.026 + extra * weight) * v);
             } else if (widget.keyStretch) {
               // A centre press bulges along the horizontal axis too.
               final bulge = v * (.52 + .16 * math.sin(math.pi * v)) * widget.surfaceStretch;

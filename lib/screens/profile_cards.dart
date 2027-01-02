@@ -922,7 +922,8 @@ extension _ProfileCards on _ProfileScreenState {
   Widget _musicCard(ThemeData theme) {
     final tracks = _service.tracks;
     final cs = theme.colorScheme;
-    final dur = MotionPrefs.shouldReduceMotion ? Duration.zero : Motion.slow;
+    final dur = MotionPrefs.shouldReduceMotion ? Duration.zero : _ProfileScreenState._trackCollapse;
+    final empty = tracks.every((track) => _removingTrackIds.contains(track.id));
 
     return _Card(
       title: Translations.t('profileMusic', context, 'Твоя музыка'),
@@ -958,9 +959,19 @@ extension _ProfileCards on _ProfileScreenState {
               ),
             ),
           ),
-          if (tracks.isNotEmpty) ...[
-            const SizedBox(width: Spacing.xs),
-            _MusicQueueModeButton(
+          TweenAnimationBuilder<double>(
+            duration: dur,
+            curve: Curves.easeInOutSine,
+            tween: Tween(end: empty ? 0.0 : 1.0),
+            builder: (_, v, child) => ClipRect(
+              child: Align(
+                widthFactor: v, alignment: Alignment.centerRight,
+                child: IgnorePointer(ignoring: empty, child: Opacity(opacity: v, child: child)),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.only(left: Spacing.xs),
+              child: _MusicQueueModeButton(
               key: const ValueKey('profile_music_queue_mode'),
               mode: _music.mode,
               onCycleMode: () {
@@ -968,36 +979,20 @@ extension _ProfileCards on _ProfileScreenState {
                 unawaited(_music.cycleQueueMode());
               },
             ),
-          ],
+            ),
+          ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Высота блока тянется ОДНИМ AnimatedSize: и появление первого
-          // трека, и удаление последнего идут непрерывно. Пустая подсказка
-          // живёт ВНУТРИ этого блока и сама схлопывается/раскрывается по
-          // высоте — поэтому переход «последний трек → пусто» не дёргает
-          // раскладку влево (раньше список и подсказка менялись двумя
-          // разными механизмами, и текст прыгал).
-          AnimatedSize(
-            duration: dur,
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _emptyMusicHint(theme, visible: tracks.isEmpty),
-                // Строки строятся окном вокруг экрана: подборка бывает в
-                // сотни треков, и строить их все сразу — это десятки тысяч
-                // виджетов на каждый rebuild профиля (главный источник лагов).
-                WindowedColumn(
-                  itemCount: tracks.length,
-                  itemHeight: _trackRowHeight,
-                  itemBuilder: (context, i) => _trackRow(theme, tracks[i]),
-                ),
-              ],
-            ),
+          // Complementary height factors: the last row gives its space
+          // directly to the empty state, without a second layout tween.
+          SizedBox(width: double.infinity, child: _emptyMusicHint(theme, visible: empty)),
+          WindowedColumn(
+            itemCount: tracks.length,
+            itemHeight: _trackRowHeight,
+            itemBuilder: (context, i) => _trackRow(theme, tracks[i]),
           ),
           const SizedBox(height: Spacing.xs),
           Align(
@@ -1105,10 +1100,10 @@ extension _ProfileCards on _ProfileScreenState {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: visible ? 1.0 : 0.0),
       duration: dur,
-      curve: Curves.easeOutCubic,
+      curve: Curves.easeInOutSine,
       builder: (context, v, child) => ClipRect(
         child: Align(
-          alignment: Alignment.topCenter,
+          alignment: Alignment.topLeft,
           heightFactor: v.clamp(0.0, 1.0),
           child: Opacity(opacity: v.clamp(0.0, 1.0), child: child),
         ),
@@ -1117,6 +1112,7 @@ extension _ProfileCards on _ProfileScreenState {
         key: const ValueKey('music_empty'),
         padding: const EdgeInsets.only(bottom: Spacing.xs),
         child: TiltLabel(
+          stable: true,
           child: Text(
             Translations.t(
               'profileMusicEmpty',
@@ -1139,8 +1135,6 @@ extension _ProfileCards on _ProfileScreenState {
   static const double _trackRowHeight = 52;
 
   /// Одна строка трека: появление «врастает» из нуля, удаление схлопывается.
-  /// Длительность и кривая те же, что у [AnimatedSize] над блоком, поэтому
-  /// соседи подаются вверх ОДНОЙ анимацией, а не двумя спорящими.
   Widget _trackRow(ThemeData theme, MusicTrack track) {
     final playing = _music.playing && _music.path == track.path;
     final removing = _removingTrackIds.contains(track.id);
@@ -1158,13 +1152,13 @@ extension _ProfileCards on _ProfileScreenState {
         end: removing ? 0.0 : 1.0,
       ),
       duration: dur,
-      curve: Curves.easeInOutCubic,
+      curve: Curves.easeInOutSine,
       builder: (context, v, child) => ClipRect(
         child: Align(
-          alignment: Alignment.topCenter,
+          alignment: Alignment.topLeft,
           heightFactor: v.clamp(0.0, 1.0),
           child: Opacity(
-            opacity: Curves.easeOut.transform(v).clamp(0.0, 1.0),
+            opacity: v,
             child: child,
           ),
         ),
@@ -1172,7 +1166,6 @@ extension _ProfileCards on _ProfileScreenState {
       child: _TrackRow(
         track: track,
         playing: playing,
-        growFromZero: isNew,
         onToggle: () => _toggleTrack(track),
         onRename: () => _renameTrack(track),
         onRemove: () => _removeTrack(track),
