@@ -362,12 +362,13 @@ class _RenderTiltLabel extends RenderProxyBox {
     }
     // Fit wider labels on dense displays without falling back mid-press.
     // Keep at least native resolution and cap storage per paragraph.
+    final liquid = _faces.any((f) => f.liquid);
     final ratio = math.min(
       // Dense panels already provide three or more physical samples per
       // logical pixel. Limit oversampling there to bound texture uploads.
       _pixelRatio! * (!_doubleSample && _pixelRatio! >= 2.5
-          ? (size.height > 55 ? 1.0 : 1.35) : 2),
-      math.sqrt((_faces.any((f) => f.liquid) ? 800000 : 550000) / (size.width * size.height)),
+          ? (liquid && size.height > 55 ? 1.25 : 1.5) : 2),
+      math.sqrt((liquid ? 800000 : 550000) / (size.width * size.height)),
     );
     if (ratio < _pixelRatio! ||
         size.width * ratio > 4096 ||
