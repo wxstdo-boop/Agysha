@@ -543,15 +543,19 @@ class _CtaButtonState extends State<_CtaButton> {
       releaseDuration: const Duration(milliseconds: 340),
       enableTilt: true,
       maxTiltAngle: 0.10,
+      smoothPressOverlay: true,
+      overlayDuration: const Duration(milliseconds: 920),
       pressOverlay: (context, p) => IgnorePointer(
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(19),
             gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
+              begin: const Alignment(-.7, -1),
+              end: const Alignment(.7, 1),
+              stops: [0, .14 + .66 * Curves.easeInOutSine.transform(p), 1],
               colors: <Color>[
-                Colors.white.withValues(alpha: 0.10 * p),
+                Colors.transparent,
+                Colors.white.withValues(alpha: .14 * Curves.easeInOutSine.transform(p)),
                 Colors.transparent,
               ],
             ),

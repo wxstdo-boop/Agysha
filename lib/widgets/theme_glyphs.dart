@@ -12,8 +12,10 @@ class ThemeGlyph extends StatelessWidget {
     required this.size,
     this.selected = false,
     this.selection,
+    this.color,
   });
 
+  final Color? color;
   final String themeKey;
   final double size;
   final bool selected;
@@ -22,16 +24,13 @@ class ThemeGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = selection ?? (selected ? 1.0 : 0.0);
-    final ink = Theme.of(context).colorScheme.onSurface;
+    final ink = color ?? Theme.of(context).colorScheme.onSurface;
     return Transform.scale(
       scale: .92 + .08 * t,
       child: Opacity(
-        opacity: .34 + .24 * t,
+        opacity: color == null ? .43 + .26 * t : .65 + .22 * t,
         child: RepaintBoundary(
-          child: CustomPaint(
-            size: Size.square(size),
-            painter: _ThemeGlyphPainter(themeKey, ink),
-          ),
+          child: CustomPaint(size: Size.square(size), painter: _ThemeGlyphPainter(themeKey, ink)),
         ),
       ),
     );
@@ -43,223 +42,174 @@ class _ThemeGlyphPainter extends CustomPainter {
   final String key;
   final Color ink;
 
-  // Two solid silhouettes per palette. Only colour changes while the
-  // carousel is turning, so keep the geometry outside the paint loop.
-  static final _shapes = <String, (Path, Path)>{};
+  // Cut metal stencils. Store the finished outlines at a fixed 48-unit
+  // grid so travelling around the drum never regenerates the geometry.
+  static final _shapes = <String, Path>{};
 
-  static (Path, Path) _emblem(String key) {
-    final body = Path()..fillType = PathFillType.evenOdd;
-    final detail = Path();
-    void disc(Path p, double x, double y, double r) =>
-        p.addOval(Rect.fromCircle(center: Offset(x, y), radius: r));
-    void star(Path p, double x, double y, double r) {
-      p.moveTo(x, y - r);
-      for (var i = 0; i < 4; i++) {
-        final a = i * math.pi / 2;
-        p.quadraticBezierTo(x, y, x + r * math.cos(a), y + r * math.sin(a));
+  static Path _emblem(String key) {
+    final path = Path()..fillType = PathFillType.evenOdd;
+    void plate(List<double> points) {
+      path.moveTo(points.first, points[1]);
+      for (var i = 2; i < points.length; i += 2) {
+        path.lineTo(points[i], points[i + 1]);
       }
-      p.close();
+      path.close();
     }
 
-    void radial(Path layer, Path petal, int n) {
-      for (var i = 0; i < n; i++) {
-        layer.addPath(
-          petal,
-          Offset.zero,
-          matrix4:
-              (Matrix4.identity()
-                    ..translateByDouble(24, 24, 0, 1)
-                    ..rotateZ(i * 2 * math.pi / n))
-                  .storage,
-        );
+    void circle(double x, double y, double radius) =>
+        path.addOval(Rect.fromCircle(center: Offset(x, y), radius: radius));
+    void repeat(int count, List<double> blade) {
+      for (var i = 0; i < count; i++) {
+        final a = 2 * math.pi * i / count;
+        final c = math.cos(a), s = math.sin(a);
+        plate([
+          for (var j = 0; j < blade.length; j += 2) ...[
+            24 + c * blade[j] - s * blade[j + 1],
+            24 + s * blade[j] + c * blade[j + 1],
+          ],
+        ]);
       }
     }
 
     switch (key) {
-      case 'mutilated':
-        // Split obsidian butterfly.
-        final wing = Path()
-          ..moveTo(-3, -4)
-          ..quadraticBezierTo(-9, -16, -21, -17)
-          ..quadraticBezierTo(-21, -3, -12, 1)
-          ..lineTo(-18, 3)
-          ..quadraticBezierTo(-18, 13, -8, 17)
-          ..lineTo(-9, 10)
-          ..lineTo(-3, 4)
-          ..close()
-          ..moveTo(-16, -10)
-          ..lineTo(-6, -2)
-          ..lineTo(-11, -3)
-          ..close();
-        body.addPath(wing, const Offset(24, 24));
-        body.addPath(
-          wing,
-          Offset.zero,
-          matrix4:
-              (Matrix4.identity()
-                    ..translateByDouble(24, 24, 0, 1)
-                    ..scaleByDouble(-1, 1, 1, 1))
-                  .storage,
-        );
-        star(detail, 24, 17, 7);
-        detail
-          ..moveTo(24, 22)
-          ..lineTo(26, 28)
-          ..lineTo(24, 40)
-          ..lineTo(22, 28)
-          ..close();
-      case 'light':
-        disc(body, 24, 24, 10);
-        radial(
-          detail,
-          Path()
-            ..moveTo(-3, -14)
-            ..lineTo(0, -22)
-            ..lineTo(3, -14)
-            ..close(),
-          10,
-        );
-      case 'dark':
-        body
-          ..moveTo(29, 4)
-          ..cubicTo(1, 1, -5, 41, 23, 44)
-          ..quadraticBezierTo(40, 44, 44, 27)
-          ..cubicTo(30, 37, 11, 16, 29, 4)
-          ..close();
-        star(detail, 34, 15, 10);
-      case 'oled':
-        body
-          ..moveTo(7, 11)
-          ..lineTo(42, 11)
-          ..lineTo(37, 18)
-          ..lineTo(20, 18)
-          ..lineTo(15, 26)
-          ..lineTo(27, 26)
-          ..lineTo(22, 33)
-          ..lineTo(9, 33)
-          ..lineTo(3, 25)
-          ..close();
-        detail
-          ..moveTo(33, 21)
-          ..lineTo(45, 21)
-          ..lineTo(26, 42)
-          ..lineTo(31, 30)
-          ..lineTo(27, 30)
-          ..close();
-      case 'system':
-        // Split dial with a solid daylight half and a cut-out night half.
-        disc(body, 24, 24, 19);
-        body
-          ..moveTo(24, 9)
-          ..arcToPoint(const Offset(24, 39), radius: const Radius.circular(15))
-          ..cubicTo(12, 39, 36, 9, 24, 9)
-          ..close();
-        star(body, 16, 20, 6);
-        star(detail, 31, 28, 6);
-      case 'systemLight':
-        body
-          ..moveTo(24, 3)
-          ..cubicTo(30, 14, 41, 21, 41, 29)
-          ..cubicTo(41, 49, 7, 49, 7, 29)
-          ..quadraticBezierTo(7, 21, 24, 3)
-          ..close();
-        star(body, 23, 28, 12);
-        star(detail, 38, 10, 6);
-      case 'matrix':
+      case 'mutilated': // Broken crown and split visor
+        plate([3, 8, 15, 16, 24, 4, 33, 16, 45, 8, 40, 26, 32, 21, 16, 21, 8, 26]);
+        plate([
+          9,
+          29,
+          17,
+          25,
+          31,
+          25,
+          39,
+          29,
+          33,
+          39,
+          26,
+          44,
+          26,
+          35,
+          33,
+          30,
+          15,
+          30,
+          22,
+          35,
+          22,
+          44,
+          15,
+          39,
+        ]);
+      case 'light': // Aperture
+        repeat(8, [-2, -21, 4, -21, 2, -13, -2, -13]);
+        circle(24, 24, 10);
+        circle(24, 24, 5);
+      case 'dark': // Eclipse with a four-point beacon
+        path.moveTo(29, 4);
+        path.cubicTo(1, -1, -7, 42, 23, 44);
+        path.quadraticBezierTo(38, 45, 44, 29);
+        path.cubicTo(24, 40, 11, 15, 29, 4);
+        path.close();
+        plate([34, 6, 36, 14, 43, 17, 36, 19, 33, 26, 31, 19, 25, 17, 31, 14]);
+      case 'oled': // Split lightning
+        plate([21, 4, 38, 4, 26, 18, 42, 18, 12, 45, 21, 26, 6, 26]);
+        plate([6, 19, 15, 5, 11, 5, 2, 19]);
+        plate([42, 24, 30, 37, 35, 37, 46, 24]);
+      case 'system': // Twin processors
+        repeat(4, [-11, -19, 4, -19, 4, -15, -9, -15, -15, -9, -19, -9, -19, -11]);
+        plate([13, 19, 19, 13, 31, 13, 19, 35, 13, 35]);
+        plate([35, 13, 35, 29, 29, 35, 23, 35]);
+      case 'systemLight': // Sunrise behind scan lines
+        path.moveTo(7, 25);
+        path.arcToPoint(const Offset(41, 25), radius: const Radius.circular(17));
+        path.lineTo(34, 25);
+        path.arcToPoint(const Offset(14, 25), radius: const Radius.circular(10), clockwise: false);
+        path.close();
+        plate([3, 28, 45, 28, 41, 33, 7, 33]);
+        plate([10, 36, 38, 36, 34, 40, 14, 40]);
+        plate([22, 21, 26, 21, 26, 25, 22, 25]);
+      case 'matrix': // Staggered data rails
         for (var i = 0; i < 5; i++) {
           final x = 5.0 + 8 * i;
-          final y = const [14.0, 7.0, 12.0, 4.0, 16.0][i];
-          final end = const [30.0, 36.0, 43.0, 33.0, 29.0][i];
-          body.addRRect(
-            RRect.fromLTRBR(x, y, x + 5, end - 8, const Radius.circular(2.5)),
-          );
-          disc(detail, x + 2.5, end - 3, 2.6);
+          final y = [12.0, 5.0, 16.0, 8.0, 4.0][i];
+          plate([x, y, x + 5, y, x + 5, y + 18, x, y + 23]);
+          plate([x, y + 27, x + 5, y + 22, x + 5, y + 27, x, y + 29]);
         }
-      case 'rose':
-        radial(
-          body,
-          Path()
-            ..moveTo(-4, -7)
-            ..quadraticBezierTo(-11, -20, 0, -21)
-            ..quadraticBezierTo(8, -21, 1, -8)
-            ..close(),
-          6,
-        );
-        disc(detail, 24, 24, 5.3);
+      case 'rose': // Serrated bloom
+        repeat(6, [-2, -9, -6, -17, 0, -22, 7, -17, 3, -10]);
+        plate([17, 21, 24, 17, 31, 21, 31, 27, 24, 31, 17, 27]);
+        circle(24, 24, 3);
       case 'peach':
-        body
-          ..moveTo(23, 16)
-          ..cubicTo(-1, 5, -2, 38, 24, 44)
-          ..cubicTo(50, 38, 50, 5, 26, 16)
-          ..quadraticBezierTo(36, 26, 25, 38)
-          ..quadraticBezierTo(31, 25, 23, 16)
-          ..close();
-        detail
-          ..moveTo(23, 13)
-          ..quadraticBezierTo(24, 3, 39, 3)
-          ..quadraticBezierTo(35, 12, 23, 13)
-          ..close()
-          ..moveTo(20, 13)
-          ..quadraticBezierTo(10, 11, 10, 4)
-          ..quadraticBezierTo(19, 5, 20, 13)
-          ..close();
-      case 'grok':
-        body
-          ..moveTo(44, 4)
-          ..lineTo(29, 35)
-          ..cubicTo(18, 54, -8, 31, 12, 19)
-          ..close();
-        star(body, 19, 29, 11);
-        star(detail, 12, 10, 6);
+        path.moveTo(23, 16);
+        path.cubicTo(-1, 5, -2, 40, 23, 44);
+        path.cubicTo(47, 41, 51, 10, 30, 14);
+        path.cubicTo(35, 21, 33, 32, 26, 38);
+        path.quadraticBezierTo(32, 23, 23, 16);
+        path.close();
+        plate([21, 11, 29, 3, 41, 3, 33, 10]);
+        plate([18, 11, 10, 9, 7, 4, 15, 5]);
+      case 'grok': // Orbital lens with diagonal slit
+        plate([3, 24, 15, 11, 32, 11, 26, 17, 18, 17, 11, 24, 16, 29, 11, 34]);
+        plate([45, 24, 33, 37, 16, 37, 22, 31, 30, 31, 37, 24, 32, 19, 37, 14]);
+        plate([5, 45, 22, 21, 43, 3, 26, 27]);
       case 'darkGrok':
-        disc(body, 24, 24, 19);
-        body
-          ..moveTo(10, 34)
-          ..lineTo(26, 14)
-          ..lineTo(22, 23)
-          ..lineTo(38, 14)
-          ..lineTo(22, 34)
-          ..lineTo(26, 25)
-          ..close();
-        star(detail, 40, 8, 7);
+        repeat(3, [-3, -6, -10, -14, -4, -21, 12, -16, 1, -15, 4, -8]);
+        circle(24, 24, 5);
       case 'metel':
-        radial(
-          body,
-          Path()
-            ..moveTo(-1.6, -4)
-            ..lineTo(-1.6, -11)
-            ..lineTo(-7, -15)
-            ..lineTo(-5, -17.5)
-            ..lineTo(-1.6, -15)
-            ..lineTo(-1.6, -22)
-            ..lineTo(1.6, -22)
-            ..lineTo(1.6, -15)
-            ..lineTo(5, -17.5)
-            ..lineTo(7, -15)
-            ..lineTo(1.6, -11)
-            ..lineTo(1.6, -4)
-            ..close(),
-          6,
-        );
-        disc(detail, 24, 24, 4.8);
+        repeat(6, [
+          -2,
+          -6,
+          -2,
+          -11,
+          -7,
+          -15,
+          -5,
+          -18,
+          -2,
+          -16,
+          -2,
+          -22,
+          2,
+          -22,
+          2,
+          -16,
+          5,
+          -18,
+          7,
+          -15,
+          2,
+          -11,
+          2,
+          -6,
+        ]);
+        circle(24, 24, 4);
+      case 'itshnik': // Terminal cartridge
+        plate([4, 13, 12, 5, 44, 5, 44, 35, 36, 43, 4, 43]);
+        plate([8, 15, 14, 9, 40, 9, 40, 33, 34, 39, 8, 39]);
+        plate([12, 17, 15, 14, 25, 23, 15, 33, 12, 30, 19, 23]);
+        plate([23, 30, 36, 30, 33, 34, 20, 34]);
+      case 'resident': // Containment mask
+        plate([5, 14, 15, 4, 33, 4, 43, 14, 39, 30, 33, 35, 28, 27, 20, 27, 15, 35, 9, 30]);
+        plate([10, 14, 22, 19, 20, 24, 12, 21]);
+        plate([38, 14, 26, 19, 28, 24, 36, 21]);
+        plate([16, 38, 21, 30, 27, 30, 32, 38, 28, 44, 20, 44]);
+        circle(24, 37, 3);
       default:
-        star(body, 24, 24, 21);
+        repeat(4, [-2, -21, 2, -21, 2, -8, -2, -8]);
+        circle(24, 24, 5);
     }
-    return (body, detail);
+    return path;
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final (body, detail) = _shapes.putIfAbsent(key, () => _emblem(key));
+    final path = _shapes.putIfAbsent(key, () => _emblem(key));
     canvas.save();
     canvas.scale(size.shortestSide / 48);
-    final paint = Paint()..color = ink;
-    canvas.drawPath(body, paint);
-    canvas.drawPath(detail, paint..color = ink.withValues(alpha: ink.a * .72));
+    canvas.drawPath(path, Paint()..color = ink);
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_ThemeGlyphPainter old) =>
-      key != old.key || ink != old.ink;
+  bool shouldRepaint(_ThemeGlyphPainter old) => key != old.key || ink != old.ink;
 }

@@ -97,6 +97,7 @@ void main() {
       final press = tester.widget<PressScale>(
         find.ancestor(of: action, matching: find.byType(PressScale)).first,
       );
+      expect(press.duration.inMilliseconds, lessThan(250));
       expect(press.pressOverlay, isNull);
       expect(press.pressTint, isNull);
     }
