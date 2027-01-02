@@ -167,6 +167,9 @@ void main() {
         );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 220));
+        final mid = tester.widget<Transform>(face).transform.entry(0, 2).abs();
+        expect(mid, inExclusiveRange(0, .03));
+        await tester.pump(const Duration(milliseconds: 340));
         final pose = tester.widget<Transform>(face).transform;
         expect(pose.entry(0, 0), lessThan(.99));
         expect(pose.entry(0, 2).abs(), greaterThan(.03));
@@ -292,7 +295,11 @@ void main() {
       final start = chrome();
       expect(start.entry(0, 2).abs(), lessThan(0.01));
       await tester.pump(const Duration(milliseconds: 180));
+      final mid = chrome().entry(0, 2).abs();
+      expect(mid, greaterThan(start.entry(0, 2).abs()));
+      await tester.pump(const Duration(milliseconds: 348));
       final tilt = chrome();
+      expect(mid, lessThan(tilt.entry(0, 2).abs()));
       expect(tilt.entry(1, 0).abs(), inExclusiveRange(0.008, 0.04));
       expect(tilt.entry(0, 2).abs(), inExclusiveRange(0.055, 0.17));
       expect(tilt.entry(0, 0), lessThan(0.99));

@@ -455,8 +455,8 @@ class _PressScaleState extends State<PressScale> {
   void didUpdateWidget(covariant PressScale oldWidget) {
     super.didUpdateWidget(oldWidget);
     _pressAnim
-      ..curve = widget.curve
-      ..reverseCurve = widget.releaseCurve;
+      ..curve = widget.liquidCard ? Curves.easeInOutSine : widget.curve
+      ..reverseCurve = widget.liquidCard ? Curves.easeInOutSine : widget.releaseCurve;
     if (!widget.enabled) {
       _keyPointers.clear();
       // Жест забрал палец (прокрутка, перетаскивание таблетки разделов):
