@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/diary_entry.dart';
+import '../utils/diary_ink.dart';
 import '../services/haptics.dart';
 import '../widgets/smooth_typing.dart';
 import '../widgets/smooth_caret.dart';
@@ -23,7 +24,8 @@ class DiaryEditorSaved extends DiaryEditorResult {
     required this.mood,
     required this.tags,
     required this.pinned,
-    this.italic = false,
+    this.bodyInk = const [],
+    this.titleInk = const [],
   });
 
   final String title;
@@ -32,7 +34,8 @@ class DiaryEditorSaved extends DiaryEditorResult {
   final DiaryKind kind;
   final List<String> tags;
   final bool pinned;
-  final bool italic;
+  final List<TextRange> bodyInk;
+  final List<TextRange> titleInk;
 }
 
 class DiaryEditorDeleted extends DiaryEditorResult {
@@ -114,7 +117,7 @@ Future<DiaryEditorResult?> showDiaryEditorSheet(
     context: context,
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: Colors.transparent,
+    barrierColor: const Color(0x52190738),
     transitionDuration: const Duration(milliseconds: 480),
     transitionBuilder: (_, animation, secondary, child) {
       final fade = animation.drive(CurveTween(curve: Curves.easeInOutSine));
@@ -152,29 +155,24 @@ class _DiaryKeyboardFrame extends StatelessWidget {
     final available = (height - safe.vertical - 24).clamp(0.0, height);
     final sheet = (height * .89).clamp(0.0, available);
     final travel = (available - sheet) / 2;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        const IgnorePointer(child: ColoredBox(color: Color(0x52190738))),
-        Padding(
-          padding: safe + const EdgeInsets.all(12),
-          child: Center(
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: (inset - safe.bottom).clamp(0.0, travel)),
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 360),
-              curve: Curves.easeOutCubic,
-              builder: (_, lift, form) =>
-                  Transform.translate(offset: Offset(0, -lift), child: form),
-              child: SizedBox(
-                height: sheet,
-                child: RepaintBoundary(child: child),
-              ),
-            ),
+    // The modal barrier stays at screen size while only the form moves.
+    return Padding(
+      padding: safe + const EdgeInsets.all(12),
+      child: Center(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: (inset - safe.bottom).clamp(0.0, travel)),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 360),
+          curve: Curves.easeOutCubic,
+          builder: (_, lift, form) =>
+              Transform.translate(offset: Offset(0, -lift), child: form),
+          child: SizedBox(
+            height: sheet,
+            child: RepaintBoundary(child: child),
           ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -211,13 +209,12 @@ class _DiaryEditorSheet extends StatefulWidget {
 }
 
 class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
-  late final TextEditingController _titleCtrl;
-  late final TextEditingController _bodyCtrl;
+  late final DiaryInk _titleCtrl;
+  late final DiaryInk _bodyCtrl;
   late final TextEditingController _tagCtrl;
   late DiaryMood _mood;
   late List<String> _tags;
   late bool _pinned;
-  late bool _italic = widget.initial?.italic ?? false;
 
   late DiaryKind _kind = widget.kind;
   final _removing = <String>{};
@@ -238,8 +235,8 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
   void initState() {
     super.initState();
     final e = widget.initial;
-    _titleCtrl = TextEditingController(text: e?.title ?? '');
-    _bodyCtrl = TextEditingController(text: e?.body ?? '');
+    _titleCtrl = DiaryInk(e?.title ?? '', e?.titleInk ?? const []);
+    _bodyCtrl = DiaryInk(e?.body ?? '', e?.bodyInk ?? const []);
     _tagCtrl = TextEditingController();
     _ready = _canSave;
     _longText = _bodyCtrl.text.length > 2400;
@@ -303,7 +300,16 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
         tags: _tags.where((t) => !_removing.contains(t)).toList(),
         kind: _kind,
         pinned: _pinned,
-        italic: _italic,
+        titleInk: DiaryInk.slice(
+          _titleCtrl.ranges,
+          _titleCtrl.text.length - _titleCtrl.text.trimLeft().length,
+          _titleCtrl.text.trim().length,
+        ),
+        bodyInk: DiaryInk.slice(
+          _bodyCtrl.ranges,
+          0,
+          _bodyCtrl.text.trimRight().length,
+        ),
       ),
     );
   }
@@ -345,9 +351,6 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
               glyphLimit: body ? 2400 : null,
               style: TextStyle(
                 fontSize: body ? 17 : 18,
-                fontStyle: body && _italic
-                    ? FontStyle.italic
-                    : FontStyle.normal,
                 height: 1.4,
                 fontWeight: body ? FontWeight.w500 : FontWeight.w600,
                 color: cs.onSurface.withValues(alpha: .83),
@@ -401,18 +404,7 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
                       horizontal: 16,
                       vertical: 14,
                     ),
-                    suffixIcon: body
-                        ? Semantics(
-                            toggled: _italic,
-                            child: DiaryAction(
-                              icon: _italic
-                                  ? Icons.format_italic
-                                  : Icons.format_italic_outlined,
-                              label: 'Курсив',
-                              onTap: () => setState(() => _italic = !_italic),
-                            ),
-                          )
-                        : tag
+                    suffixIcon: tag
                         ? DiaryAction(
                             icon: Icons.add_rounded,
                             label: 'Добавить тег',
@@ -564,6 +556,13 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
                   const SizedBox(height: 14),
                   PressScale(
                     pressedScale: .94,
+                    duration: const Duration(milliseconds: 460),
+                    releaseDuration: const Duration(milliseconds: 690),
+                    curve: Curves.easeInOutSine,
+                    releaseCurve: Curves.easeInOutSine,
+                    matchTiltTiming: true,
+                    completeTapTilt: true,
+                    minTapProgress: .55,
                     enabled: _ready,
                     child: TweenAnimationBuilder<double>(
                       duration: const Duration(milliseconds: 590),
@@ -625,6 +624,18 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
                       },
                     ),
                   ),
+                  const SizedBox(height: 15),
+                  TiltLabel(
+                    stable: true,
+                    child: Text(
+                      'Новый День — Новый Ты🦊',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: cs.onSurface.withValues(alpha: .55),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -663,8 +674,7 @@ class DiaryAction extends StatelessWidget {
           key: ValueKey(icon),
           size: 21,
           color:
-              icon == Icons.format_italic ||
-                  icon == Icons.push_pin_rounded ||
+              icon == Icons.push_pin_rounded ||
                   icon == Icons.delete_outline_rounded
               ? const Color(0xFF9F83FF)
               : Theme.of(context).colorScheme.onSurfaceVariant,

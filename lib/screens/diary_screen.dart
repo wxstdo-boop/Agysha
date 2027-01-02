@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart'
         SliverMultiBoxAdaptorParentData;
 
 import '../models/diary_entry.dart';
+import '../utils/diary_ink.dart';
 import '../services/diary_service.dart';
 import '../services/haptics.dart';
 import '../utils/design_tokens.dart';
@@ -205,7 +206,8 @@ class _DiaryScreenState extends State<DiaryScreen>
         kind: res.kind,
         title: res.title,
         body: res.body,
-        italic: res.italic,
+        bodyInk: res.bodyInk,
+        titleInk: res.titleInk,
         mood: res.mood,
         tags: res.tags,
         pinned: res.pinned,
@@ -233,7 +235,8 @@ class _DiaryScreenState extends State<DiaryScreen>
           kind: res.kind,
           title: res.title.trim(),
           body: res.body.trimRight(),
-          italic: res.italic,
+          bodyInk: res.bodyInk,
+          titleInk: res.titleInk,
           mood: res.mood,
           tags: res.tags,
           pinned: res.pinned,
@@ -507,28 +510,8 @@ class _DiaryScreenState extends State<DiaryScreen>
                               ),
                       ),
                     ),
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: SafeArea(
-                        top: false,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 14, 12, 26),
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: TiltLabel(
-                              stable: true,
-                              child: Text(
-                                'Новый День — Новый Ты🦊',
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: cs.onSurface.withValues(alpha: .55),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                    const SliverToBoxAdapter(
+                      child: SafeArea(top: false, child: SizedBox(height: 32)),
                     ),
                   ],
                 ),
@@ -1113,13 +1096,19 @@ class _DiaryEntryCard extends StatelessWidget {
                         ],
                       ),
                       child: SizedBox(
-                        key: ValueKey((entry.title, entry.body, entry.italic)),
+                        key: ValueKey((
+                          entry.title,
+                          entry.body,
+                          entry.titleInk,
+                          entry.bodyInk,
+                        )),
                         width: double.infinity,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             _ReadingLines(
                               text: entry.displayTitle,
+                              ink: entry.titleInk,
                               expanded: expanded,
                               lines: 2,
                               style: theme.textTheme.titleLarge?.copyWith(
@@ -1133,7 +1122,7 @@ class _DiaryEntryCard extends StatelessWidget {
                               _EntryText(
                                 body: entry.body,
                                 expanded: expanded,
-                                italic: entry.italic,
+                                ink: entry.bodyInk,
                               ),
                             ],
                           ],
@@ -1187,9 +1176,9 @@ class _EntryText extends StatelessWidget {
   const _EntryText({
     required this.body,
     required this.expanded,
-    required this.italic,
+    required this.ink,
   });
-  final bool italic;
+  final List<TextRange> ink;
   final String body;
   final bool expanded;
 
@@ -1199,16 +1188,16 @@ class _EntryText extends StatelessWidget {
     final style = theme.textTheme.bodyLarge?.copyWith(
       fontSize: 18,
       height: 1.43,
-      fontStyle: italic ? FontStyle.italic : FontStyle.normal,
       color: theme.colorScheme.onSurface.withValues(alpha: .84),
     );
     // Avoid laying out hundreds of thousands of characters in one paragraph.
     if (expanded && body.length > 6000) {
-      return _LongReadingPane(body: body, style: style);
+      return _LongReadingPane(body: body, style: style, ink: ink);
     }
     return _ReadingLines(
       text: body.length > 6000 ? body.characters.take(640).toString() : body,
       lines: 6,
+      ink: ink,
       expanded: expanded,
       style: style,
     );
@@ -1221,11 +1210,13 @@ class _ReadingLines extends StatelessWidget {
   const _ReadingLines({
     required this.text,
     required this.lines,
+    required this.ink,
     required this.expanded,
     required this.style,
   });
   final String text;
   final int lines;
+  final List<TextRange> ink;
   final bool expanded;
   final TextStyle? style;
 
@@ -1250,7 +1241,12 @@ class _ReadingLines extends StatelessWidget {
             fit: OverflowBoxFit.deferToChild,
             alignment: Alignment.topLeft,
             maxHeight: double.infinity,
-            child: TiltLabel(stable: true, child: Text(text, style: style)),
+            child: TiltLabel(
+              stable: true,
+              child: ink.isEmpty
+                  ? Text(text, style: style)
+                  : Text.rich(DiaryInk.span(text, style, ink)),
+            ),
           ),
         ),
       ),
@@ -1259,7 +1255,8 @@ class _ReadingLines extends StatelessWidget {
 }
 
 class _LongReadingPane extends StatefulWidget {
-  const _LongReadingPane({required this.body, this.style});
+  const _LongReadingPane({required this.body, this.style, required this.ink});
+  final List<TextRange> ink;
   final String body;
   final TextStyle? style;
   @override
@@ -1268,10 +1265,12 @@ class _LongReadingPane extends StatefulWidget {
 
 class _LongReadingPaneState extends State<_LongReadingPane> {
   final chunks = <String>[];
+  final offsets = <int>[0];
   late Iterator<String> source;
   bool done = false;
   void reset() {
     chunks.clear();
+    offsets.length = 1;
     source = widget.body.characters.iterator;
     done = false;
   }
@@ -1306,9 +1305,14 @@ class _LongReadingPaneState extends State<_LongReadingPane> {
             part.write(c);
             if (part.length >= 1800 && c.trim().isEmpty) break;
           }
-          if (part.isNotEmpty) chunks.add(part.toString());
+          if (part.isNotEmpty) {
+            chunks.add(part.toString());
+            offsets.add(offsets.last + part.length);
+          }
         }
-        return i < chunks.length ? Text(chunks[i], style: widget.style) : null;
+        if (i >= chunks.length) return null;
+        final local = DiaryInk.slice(widget.ink, offsets[i], chunks[i].length);
+        return Text.rich(DiaryInk.span(chunks[i], widget.style, local));
       },
     ),
   );

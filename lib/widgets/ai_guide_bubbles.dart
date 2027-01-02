@@ -6,8 +6,8 @@ class _BubbleHandles extends BeautifulSelectionControls
 // SelectionArea keeps native endpoints, handles and copying. Paint the
 // highlight from the actual paragraph boxes so markdown and wraps line up.
 class _MessageSelection extends StatefulWidget {
-  const _MessageSelection({required this.child});
-  final Widget child;
+  const _MessageSelection({required this.span});
+  final InlineSpan span;
   @override
   State<_MessageSelection> createState() => _MessageSelectionState();
 }
@@ -33,7 +33,17 @@ class _MessageSelectionState extends State<_MessageSelection> {
           paragraph,
           Theme.of(context).colorScheme.primary.withValues(alpha: .24),
         ),
-        child: KeyedSubtree(key: paragraph, child: widget.child),
+        child: Builder(builder: (ctx) => TiltLabel(
+          key: paragraph,
+          stable: true,
+          selectionActive: () => notifier.registered && notifier.selection.range != null,
+          child: RichText(
+            textScaler: MediaQuery.textScalerOf(ctx),
+            selectionRegistrar: SelectionContainer.maybeOf(ctx),
+            selectionColor: Colors.transparent,
+            text: TextSpan(style: DefaultTextStyle.of(ctx).style, children: [widget.span]),
+          ),
+        )),
       ),
     ),
   );
@@ -228,7 +238,7 @@ class _MessageBubble extends StatelessWidget {
                   smoothPressOverlay: true,
                   pressOverlay: pressTintOverlay(BorderRadius.circular(15), strength: .09),
                   matchTiltTiming: true,
-                  pressedScale: message.text.length > 480 ? .981 : .956,
+                  pressedScale: message.text.length > 480 ? .988 : .967,
                   minTapProgress: .58,
                   softTilt: true,
                   maxTiltAngle: message.text.length > 480 ? .028 : .075,
@@ -357,10 +367,7 @@ class _MessageBubble extends StatelessWidget {
                                   // A selectable paragraph can be sampled at rest. The
                                   // editable layer in SelectableText bypassed TiltLabel.
                                   child: _MessageSelection(
-                                    child: TiltLabel(
-                                      stable: true,
-                                      child: Text.rich(
-                                        parseMarkdownSpans(
+                                      span: parseMarkdownSpans(
                                           message.displayText,
                                           TextStyle(
                                             color: isUser
@@ -377,8 +384,6 @@ class _MessageBubble extends StatelessWidget {
                                             height: 1.35,
                                           ),
                                         ),
-                                      ),
-                                    ),
                                   ),
                                 ),
                         ),

@@ -1055,8 +1055,9 @@ class _HabitsScreenState extends State<HabitsScreen>
       child: Row(
         children: [
           Flexible(
-            flex: 11,
+            flex: 12,
             child: Align(
+              widthFactor: 1,
               alignment: Alignment.centerLeft,
               child: AnimatedOpacity(
                 duration: const Duration(milliseconds: 460),
@@ -1072,10 +1073,20 @@ class _HabitsScreenState extends State<HabitsScreen>
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          Expanded(
+          const SizedBox(width: 5),
+          Flexible(
             flex: 10,
-            child: Column(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(15),
+                color: theme.colorScheme.primary.withValues(alpha: .045),
+                border: Border.all(
+                  color: theme.colorScheme.primary.withValues(alpha: .32), width: 1.25,
+                ),
+              ),
+              child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 TiltLabel(stable: true, child: Text(
@@ -1103,6 +1114,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                 ),
               ],
             ),
+            ),
           ),
         ],
       ),
@@ -1116,20 +1128,21 @@ class _HabitsScreenState extends State<HabitsScreen>
       mainAxisSize: MainAxisSize.min,
       children: [
         CustomPaint(
-          size: const Size.square(19),
+          size: const Size.square(16),
           painter: _ClearDayMark(
             isDark ? const Color(0xECFFACB2) : const Color(0xFFFFE1E3),
           ),
         ),
-        const SizedBox(width: 7),
+        const SizedBox(width: 4),
         Text(
           Translations.t('todayErased', context, 'Сегодня очищено'),
           style: theme.textTheme.bodySmall?.copyWith(
             color: isDark
                 ? cs.onSurface.withValues(alpha: 0.74)
                 : const Color(0xFFFFEEF0),
+            fontSize: 13.5,
             fontWeight: FontWeight.w800,
-            letterSpacing: isDark ? 0.2 : 0.4,
+            letterSpacing: .05,
           ),
         ),
       ],
@@ -1143,7 +1156,7 @@ class _HabitsScreenState extends State<HabitsScreen>
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 320),
           curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           decoration: isDark
               ? BloodSpeck.quiet(theme)
               : BloodSpeck.decoration(theme),

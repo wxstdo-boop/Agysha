@@ -44,7 +44,8 @@ class DiaryEntry {
     required this.tags,
     required this.pinned,
     this.pinOrder = 0,
-    this.italic = false,
+    this.bodyInk = const [],
+    this.titleInk = const [],
     required this.createdAt,
     required this.updatedAt,
   });
@@ -61,7 +62,8 @@ class DiaryEntry {
   final List<String> tags;
   final bool pinned;
   final int pinOrder;
-  final bool italic;
+  final List<TextRange> bodyInk;
+  final List<TextRange> titleInk;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -86,7 +88,8 @@ class DiaryEntry {
     List<String>? tags,
     bool? pinned,
     int? pinOrder,
-    bool? italic,
+    List<TextRange>? bodyInk,
+    List<TextRange>? titleInk,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -99,7 +102,8 @@ class DiaryEntry {
       tags: tags ?? this.tags,
       pinned: pinned ?? this.pinned,
       pinOrder: pinOrder ?? this.pinOrder,
-      italic: italic ?? this.italic,
+      bodyInk: bodyInk ?? this.bodyInk,
+      titleInk: titleInk ?? this.titleInk,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -114,12 +118,42 @@ class DiaryEntry {
     'tags': tags,
     'pinned': pinned,
     'pinOrder': pinOrder,
-    if (italic) 'italic': true,
+    if (bodyInk.isNotEmpty)
+      'bodyInk': [
+        for (final r in bodyInk) [r.start, r.end],
+      ],
+    if (titleInk.isNotEmpty)
+      'titleInk': [
+        for (final r in titleInk) [r.start, r.end],
+      ],
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
   };
 
   factory DiaryEntry.fromJson(Map<String, dynamic> json) {
+    final body = json['body'] as String? ?? '';
+    final title = json['title'] as String? ?? '';
+    List<TextRange> decode(Object? raw, String source) {
+      final result = <TextRange>[];
+      if (raw is List) {
+        for (final item in raw) {
+          if (item case [int start, int end]) {
+            if (start < (result.lastOrNull?.end ?? 0) ||
+                end <= start ||
+                end > source.length) {
+              continue;
+            }
+            bool boundary(int i) =>
+                i == source.length || (source.codeUnitAt(i) & 0xfc00) != 0xdc00;
+            if (boundary(start) && boundary(end)) {
+              result.add(TextRange(start: start, end: end));
+            }
+          }
+        }
+      }
+      return List.unmodifiable(result);
+    }
+
     final rawTags = json['tags'];
     final tags = rawTags is List
         ? rawTags
@@ -135,12 +169,15 @@ class DiaryEntry {
     return DiaryEntry(
       kind: json['kind'] == 'dream' ? DiaryKind.dream : DiaryKind.life,
       id: json['id'] as String? ?? created.microsecondsSinceEpoch.toString(),
-      title: json['title'] as String? ?? '',
-      body: json['body'] as String? ?? '',
+      title: title,
+      body: body,
       mood: DiaryMood.fromName(json['mood'] as String?),
       tags: List<String>.unmodifiable(tags),
       pinned: json['pinned'] == true,
-      italic: json['italic'] == true,
+      bodyInk: json['italic'] == true && body.isNotEmpty
+          ? [TextRange(start: 0, end: body.length)]
+          : decode(json['bodyInk'], body),
+      titleInk: decode(json['titleInk'], title),
       pinOrder: (json['pinOrder'] as num?)?.toInt() ?? 0,
       createdAt: created,
       updatedAt: updated,

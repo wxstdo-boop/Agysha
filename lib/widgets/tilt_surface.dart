@@ -218,6 +218,7 @@ class TiltLabel extends SingleChildRenderObjectWidget {
     this.keepSize = true,
     this.stable = false,
     this.doubleSample = false,
+    this.selectionActive,
     required super.child,
   });
 
@@ -225,6 +226,7 @@ class TiltLabel extends SingleChildRenderObjectWidget {
   /// Keep live input and per-frame counters on the native paragraph path.
   final bool stable;
   final bool doubleSample;
+  final bool Function()? selectionActive;
 
   static Object? debugInk(RenderObject label) =>
       (label as _RenderTiltLabel)._ink;
@@ -237,6 +239,7 @@ class TiltLabel extends SingleChildRenderObjectWidget {
   RenderProxyBox createRenderObject(BuildContext context) {
     if (_paragraph) DefaultTextStyle.of(context);
     return _RenderTiltLabel(keepSize)
+      ..selectionActive = selectionActive
       ..stable = stable
       ..doubleSample = doubleSample
       ..pixelRatio = _paragraph
@@ -255,6 +258,7 @@ class TiltLabel extends SingleChildRenderObjectWidget {
       renderObject.markNeedsPaint();
     }
     (renderObject as _RenderTiltLabel)
+      ..selectionActive = selectionActive
       ..stable = stable
       ..doubleSample = doubleSample
       ..keepSize = keepSize
@@ -269,6 +273,7 @@ class _RenderTiltLabel extends RenderProxyBox {
   static const _ratios = [2.0, 1.5, 1.25];
 
   _RenderTiltLabel(this._keepSize);
+  bool Function()? selectionActive;
 
   bool _doubleSample = false;
   set doubleSample(bool value) {
@@ -722,7 +727,10 @@ class _RenderTiltLabel extends RenderProxyBox {
         (_stable ||
             (_faces.isNotEmpty && _faces.every((face) => face.sharedPress))) &&
         surface is RenderParagraph &&
-        !needsCompositing &&
+        // SelectionArea marks paragraphs as composited even when no
+        // handles exist. Use the same ink at rest and throughout a press,
+        // and yield to Flutter as soon as it needs selection layers.
+        (!needsCompositing || selectionActive?.call() == false) &&
         _paintParagraph(context.canvas, offset, surface)) {
       layer = null;
       return;
