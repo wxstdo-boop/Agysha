@@ -92,7 +92,7 @@ void main() {
     void paintBlock(Canvas canvas) => painter.paint(canvas, blockSize);
     expect(paintBlock, paintsExactlyCountTimes(#drawImageRect, 0));
     expect(paintBlock, paintsExactlyCountTimes(#drawRRect, 0));
-    expect(paintBlock, paintsExactlyCountTimes(#drawAtlas, 2));
+    expect(paintBlock, paintsExactlyCountTimes(#drawRawAtlas, 1));
 
     final centers = [
       for (final i in [0, 1, 23, 24])

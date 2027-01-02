@@ -81,6 +81,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
 
   /// Идёт переупорядочивание: на это время свайп по карточке выключен.
   bool _reordering = false;
+  final _alarmProxies = Expando<Widget>();
 
   @override
   void initState() {
@@ -728,7 +729,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       onReorderItem: (oldIndex, newIndex) =>
           _service.reorder(oldIndex, newIndex),
       proxyDecorator: (child, index, animation) =>
-          buildDragProxy(child, theme, animation),
+          _alarmProxies[animation] ??= buildDragProxy(child, theme, animation),
       // Пока карточка едет, свайп выключен: иначе горизонтальный жест
       // перехватывал зажатие, карточка уезжала вбок и из-под неё
       // проступала красная плашка — «фон глотается при зажатии».
