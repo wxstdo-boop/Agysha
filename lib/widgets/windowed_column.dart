@@ -75,6 +75,12 @@ class _WindowedColumnState extends State<WindowedColumn> {
     // Строк стало больше или меньше — окно пересчитываем после раскладки:
     // иначе после удаления трека оно смотрело бы за конец списка.
     if (oldWidget.itemCount != widget.itemCount) {
+      // If the user can see the tail, mount appended rows immediately.
+      // A full-height spacer for one frame interrupts their entrance.
+      final added = widget.itemCount - oldWidget.itemCount;
+      if (_last == oldWidget.itemCount && added > 0 && added <= _firstFrameRows) {
+        _last = widget.itemCount;
+      }
       _scheduleSync();
     }
   }

@@ -379,16 +379,26 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
                   onSubmitted: tag ? _addTag : null,
                   decoration: InputDecoration(
                     hintText: body ? null : hint,
+                    hintFadeDuration: const Duration(milliseconds: 320),
                     hint: body
                         ? AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 435),
+                            duration: const Duration(milliseconds: 510),
                             switchInCurve: Curves.easeInOutSine,
                             switchOutCurve: Curves.easeInOutSine,
                             layoutBuilder: (current, old) => Stack(
                               alignment: Alignment.centerLeft,
                               children: [...old, ?current],
                             ),
-                            child: Text(hint, key: ValueKey(hint)),
+                            child: Text(
+                              hint,
+                              key: ValueKey(hint),
+                              style: TextStyle(
+                                fontSize: 19.5,
+                                height: 1.24,
+                                fontWeight: FontWeight.w600,
+                                color: cs.onSurface.withValues(alpha: .52),
+                              ),
+                            ),
                           )
                         : null,
                     hintStyle: TextStyle(
@@ -628,7 +638,7 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
                   TiltLabel(
                     stable: true,
                     child: Text(
-                      'Новый День — Новый Ты🦊',
+                      'Новый День — Старый Ты🦊',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,

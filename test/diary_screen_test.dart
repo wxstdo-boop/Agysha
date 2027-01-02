@@ -320,11 +320,19 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 190));
       expect(find.text('Что тебе приснилось?'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.text('Что тебе приснилось?')).style!.fontSize,
+        greaterThan(17),
+      );
+      expect(
+        tester.widget<TextField>(fields.at(1)).decoration!.hintFadeDuration,
+        const Duration(milliseconds: 320),
+      );
       expect(find.text('Что хочется запомнить?'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('Что хочется запомнить?'), findsNothing);
       expect(find.byTooltip('Курсив'), findsNothing);
-      expect(find.text('Новый День — Новый Ты🦊'), findsOneWidget);
+      expect(find.text('Новый День — Старый Ты🦊'), findsOneWidget);
       await tester.enterText(fields.first, 'Полёт');
       final height = tester.getSize(fields.at(1)).height;
       await tester.enterText(fields.at(1), 'Вижу море\n' * 40);
@@ -386,7 +394,7 @@ void main() {
 
         expect(find.text('Дневник'), findsOneWidget);
         expect(find.text('Страницы пока чисты'), findsOneWidget);
-        expect(find.text('Новый День — Новый Ты🦊'), findsNothing);
+        expect(find.text('Новый День — Старый Ты🦊'), findsNothing);
 
         await service.addEntry(
           title: 'Утренний фокус',

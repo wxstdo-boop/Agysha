@@ -3,13 +3,9 @@ part of 'profile_screen.dart';
 /// Одна строка трека в подборке профиля: кнопка проигрывания (значок плавно
 /// перетекает play ↔ pause), название, карандаш и корзина.
 ///
-/// [growFromZero] — только у только что добавленного трека: первый кадр
-/// строка строится нулевой высоты и «вырастает», поэтому соседи подаются
-/// вниз непрерывно, а не прыжком при вставке готовой строки.
 class _TrackRow extends StatefulWidget {
   final MusicTrack track;
   final bool playing;
-  final bool growFromZero;
 
   final VoidCallback onToggle;
   final VoidCallback onRename;
@@ -18,7 +14,6 @@ class _TrackRow extends StatefulWidget {
   const _TrackRow({
     required this.track,
     required this.playing,
-    required this.growFromZero,
     required this.onToggle,
     required this.onRename,
     required this.onRemove,
@@ -29,11 +24,6 @@ class _TrackRow extends StatefulWidget {
 }
 
 class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
-  late final AnimationController _grow = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 320),
-  );
-
   late final _play = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 465),
@@ -54,19 +44,8 @@ class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
   }
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.growFromZero) {
-      _grow.forward();
-    } else {
-      _grow.value = 1;
-    }
-  }
-
-  @override
   void dispose() {
     _play.dispose();
-    _grow.dispose();
     super.dispose();
   }
 
@@ -83,170 +62,170 @@ class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
         ? Translations.t('profileMusicTrack', context, 'Трек')
         : widget.track.title;
     final playing = widget.playing;
-    return AnimatedBuilder(
-      animation: _grow,
-      builder: (context, child) {
-        final v = Curves.easeOutCubic.transform(_grow.value);
-        return ClipRect(
-          child: Align(
-            alignment: Alignment.topCenter,
-            heightFactor: v.clamp(0.0, 1.0),
-            child: child,
-          ),
-        );
-      },
-      // Чернильные всплески гасим в стиле самих кнопок: обёртка `Theme`
-      // на каждую строку стоила лишнего слоя инхерита в сотнях строк.
-      child: Row(
-        children: [
-          PressScale(
-            pressedScale: .86,
-            keyStretch: true,
-            surfaceStretch: .22,
-            trackOverlappingPointers: true,
-            maxTiltAngle: .21,
-            minTapProgress: .57,
-            curve: Curves.easeInOutSine,
-            releaseCurve: Curves.easeInOutSine,
-            duration: const Duration(milliseconds: 460),
-            softTilt: true,
-            releaseDuration: const Duration(milliseconds: 780),
-            scrollAxis: Axis.vertical,
-            keySurface: Center(
-              child: SizedBox.square(
-                dimension: 34,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(13),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        cs.primary.withValues(alpha: .155),
-                        cs.surface.withValues(alpha: .29),
-                        cs.tertiary.withValues(alpha: .125),
-                      ],
-                    ),
-                    border: Border.all(
-                      color: cs.primary.withValues(alpha: .16),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: cs.primary.withValues(alpha: .075),
-                        blurRadius: 5,
-                        offset: const Offset(0, 3),
-                      ),
+    return Row(
+      children: [
+        PressScale(
+          pressedScale: .86,
+          keyStretch: true,
+          surfaceStretch: .22,
+          trackOverlappingPointers: true,
+          maxTiltAngle: .21,
+          minTapProgress: .57,
+          curve: Curves.easeInOutSine,
+          releaseCurve: Curves.easeInOutSine,
+          duration: const Duration(milliseconds: 460),
+          softTilt: true,
+          releaseDuration: const Duration(milliseconds: 780),
+          smoothPressOverlay: true,
+          reflection: (strength, point) => Center(
+            child: SizedBox.square(
+              dimension: 42,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(15),
+                  gradient: RadialGradient(
+                    center: Alignment(point.dx * strength, point.dy * strength),
+                    radius: .94,
+                    colors: [
+                      Colors.white.withValues(alpha: .21 * strength),
+                      cs.primary.withValues(alpha: .06 * strength),
                     ],
                   ),
                 ),
               ),
             ),
-            child: IconButton(
-              onPressed: widget.onToggle,
-              style: IconButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                fixedSize: const Size.square(52),
-                backgroundColor: Colors.transparent,
-                foregroundColor: cs.primary,
-                splashFactory: NoSplash.splashFactory,
-                highlightColor: Colors.transparent,
-                hoverColor: Colors.transparent,
-              ),
-              icon: Semantics(
-                label: playing
-                    ? Translations.t('musicPause', context, 'Пауза')
-                    : Translations.t('musicPlay', context, 'Играть'),
-                child: CustomPaint(
-                  size: const Size.square(27),
-                  painter: _TransportMark(
-                    _play,
-                    cs.primary.withValues(alpha: .91),
+          ),
+          keySurface: Center(
+            child: SizedBox.square(
+              dimension: 42,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(15),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      cs.primary.withValues(alpha: .155),
+                      cs.surface.withValues(alpha: .29),
+                      cs.tertiary.withValues(alpha: .125),
+                    ],
                   ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: Spacing.xs),
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: reduce
-                  ? Duration.zero
-                  : const Duration(milliseconds: 420),
-              switchInCurve: Curves.easeInOutSine,
-              switchOutCurve: Curves.easeInOutSine,
-              transitionBuilder: (child, animation) => AnimatedBuilder(
-                animation: animation,
-                child: child,
-                builder: (context, child) {
-                  final leaving = animation.status == AnimationStatus.reverse;
-                  final visibleFraction = leaving
-                      ? 1.0
-                      : Curves.easeOutCubic.transform(animation.value);
-                  return Opacity(
-                    opacity: leaving
-                        ? animation.value
-                        : math.sqrt(animation.value),
-                    child: ClipRect(
-                      clipper: _TrackTitleRevealClipper(
-                        visibleFraction,
-                        Directionality.of(context),
-                      ),
-                      child: child,
+                  border: Border.all(color: cs.primary.withValues(alpha: .16)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: cs.primary.withValues(alpha: .075),
+                      blurRadius: 5,
+                      offset: const Offset(0, 3),
                     ),
-                  );
-                },
-              ),
-              // Keep both titles on the same baseline and anchored to the
-              // leading edge. No slide or width change on a long rename.
-              layoutBuilder: (current, previous) => Stack(
-                alignment: AlignmentDirectional.centerStart,
-                children: [
-                  for (final fading in previous)
-                    ExcludeSemantics(child: fading),
-                  ?current,
-                ],
-              ),
-              child: TiltLabel(
-                key: ValueKey(title),
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: labelStyle,
-                  // Emoji and fallback glyphs may otherwise change line metrics
-                  // between titles, even when both use the same style.
-                  strutStyle: labelStyle == null
-                      ? null
-                      : StrutStyle.fromTextStyle(
-                          labelStyle,
-                          forceStrutHeight: true,
-                        ),
+                  ],
                 ),
               ),
             ),
           ),
-          _TrackAction(
-            onTap: widget.onRename,
-            tooltip: Translations.t(
-              'profileMusicRename',
-              context,
-              'Переименовать трек',
+          child: IconButton(
+            onPressed: widget.onToggle,
+            style: IconButton.styleFrom(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              fixedSize: const Size.square(52),
+              backgroundColor: Colors.transparent,
+              foregroundColor: cs.primary,
+              splashFactory: NoSplash.splashFactory,
+              highlightColor: Colors.transparent,
+              hoverColor: Colors.transparent,
             ),
-            icon: const Icon(Icons.edit_outlined),
-          ),
-          _TrackAction(
-            onTap: widget.onRemove,
-            tooltip: Translations.t(
-              'profileMusicRemove',
-              context,
-              'Удалить трек',
+            icon: Semantics(
+              label: playing
+                  ? Translations.t('musicPause', context, 'Пауза')
+                  : Translations.t('musicPlay', context, 'Играть'),
+              child: CustomPaint(
+                size: const Size.square(27),
+                painter: _TransportMark(
+                  _play,
+                  cs.primary.withValues(alpha: .69),
+                ),
+              ),
             ),
-            icon: const Icon(Icons.delete_outline),
           ),
-        ],
-      ),
+        ),
+        const SizedBox(width: Spacing.xs),
+        Expanded(
+          child: AnimatedSwitcher(
+            duration: reduce
+                ? Duration.zero
+                : const Duration(milliseconds: 420),
+            switchInCurve: Curves.easeInOutSine,
+            switchOutCurve: Curves.easeInOutSine,
+            transitionBuilder: (child, animation) => AnimatedBuilder(
+              animation: animation,
+              child: child,
+              builder: (context, child) {
+                final leaving = animation.status == AnimationStatus.reverse;
+                final visibleFraction = leaving
+                    ? 1.0
+                    : Curves.easeOutCubic.transform(animation.value);
+                return Opacity(
+                  opacity: leaving
+                      ? animation.value
+                      : math.sqrt(animation.value),
+                  child: ClipRect(
+                    clipper: _TrackTitleRevealClipper(
+                      visibleFraction,
+                      Directionality.of(context),
+                    ),
+                    child: child,
+                  ),
+                );
+              },
+            ),
+            // Keep both titles on the same baseline and anchored to the
+            // leading edge. No slide or width change on a long rename.
+            layoutBuilder: (current, previous) => Stack(
+              alignment: AlignmentDirectional.centerStart,
+              children: [
+                for (final fading in previous) ExcludeSemantics(child: fading),
+                ?current,
+              ],
+            ),
+            child: TiltLabel(
+              key: ValueKey(title),
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: labelStyle,
+                // Emoji and fallback glyphs may otherwise change line metrics
+                // between titles, even when both use the same style.
+                strutStyle: labelStyle == null
+                    ? null
+                    : StrutStyle.fromTextStyle(
+                        labelStyle,
+                        forceStrutHeight: true,
+                      ),
+              ),
+            ),
+          ),
+        ),
+        _TrackAction(
+          onTap: widget.onRename,
+          tooltip: Translations.t(
+            'profileMusicRename',
+            context,
+            'Переименовать трек',
+          ),
+          icon: const Icon(Icons.edit_outlined),
+        ),
+        _TrackAction(
+          onTap: widget.onRemove,
+          tooltip: Translations.t(
+            'profileMusicRemove',
+            context,
+            'Удалить трек',
+          ),
+          icon: const Icon(Icons.delete_outline),
+        ),
+      ],
     );
   }
 }

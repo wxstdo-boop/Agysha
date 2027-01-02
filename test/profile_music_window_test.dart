@@ -90,6 +90,38 @@ void main() {
     );
   });
 
+  testWidgets('первая и последняя строки делят высоту с подсказкой', (tester) async {
+    final svc = ProfileService();
+    await tester.runAsync(() => svc.clearTracks());
+    await pumpProfile(tester);
+    await tester.pump(const Duration(milliseconds: 800));
+    final hint = find.byKey(const ValueKey('music_empty'));
+    double hintHeight() => tester.getSize(find.ancestor(
+        of: hint, matching: find.byType(ClipRect)).first).height;
+    final initial = hintHeight();
+    expect(initial, greaterThan(0));
+    await tester.runAsync(() => svc.addTrack(path: '/tmp/first.wav', title: 'Волна'));
+    await tester.pump();
+    await tester.pump();
+    final track = find.byKey(ValueKey('track_${svc.tracks.single.id}'));
+    double rowHeight() => tester.getSize(track).height;
+    expect(rowHeight(), lessThan(1));
+    await tester.pump(const Duration(milliseconds: 280));
+    expect(rowHeight(), closeTo(26, 2));
+    expect(hintHeight(), closeTo(initial / 2, 2));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(rowHeight(), closeTo(52, .1));
+    await tester.tap(find.byIcon(Icons.delete_outline).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 280));
+    expect(rowHeight(), closeTo(26, 2));
+    expect(hintHeight(), closeTo(initial / 2, 2));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(hintHeight(), closeTo(initial, .1));
+    expect(svc.tracks, isEmpty);
+  });
+
   testWidgets('окно не ломает шаг строки и высоту подборки', (tester) async {
     await pumpProfile(tester);
 

@@ -138,7 +138,7 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   /// Схлопывание строки трека при удалении — как у приёмов пищи в питании:
   /// одна длительность и кривая на всю анимацию, чтобы не спорили между собой.
-  static const Duration _trackCollapse = Duration(milliseconds: 320);
+  static const Duration _trackCollapse = Duration(milliseconds: 560);
 
   /// Треки, которые сейчас уходят: их строки схлопываются по высоте, а из
   /// модели они исчезают после анимации — соседи подаются вверх непрерывно.
@@ -147,6 +147,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   /// Пути только что добавленных треков: их строки «врастают» из нуля, а не
   /// вставляются готовыми.
   final Set<String> _newTrackIds = {};
+  late Set<String> _knownTrackIds;
   bool _isSearchingHardtekk = false;
 
   final _isPrestigePickerOpen = ValueNotifier(false);
@@ -203,6 +204,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   @override
   void initState() {
     super.initState();
+    _knownTrackIds = _service.tracks.map((t) => t.id).toSet();
     _service.addListener(_onServiceChanged);
     _music.addListener(_onMusicChanged);
     _musicSig = Object.hash(_music.playing, _music.path, _music.mode);
@@ -312,6 +314,17 @@ class _ProfileScreenState extends State<ProfileScreen>
     final sig = Object.hashAll(tracks.map((t) => (t.path, t.title)));
     if (sig != _tracksSig) {
       _tracksSig = sig;
+      // The service notifies before it awaits disk I/O. Mark arrivals
+      // now, before the first layout, including tracks added by search.
+      final current = tracks.map((t) => t.id).toSet();
+      final added = current.difference(_knownTrackIds);
+      _knownTrackIds = current;
+      if (added.isNotEmpty) {
+        _newTrackIds.addAll(added);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _newTrackIds.removeAll(added);
+        });
+      }
       _syncMusicQueue(tracks);
     }
     _scheduleRebuild();
@@ -488,15 +501,6 @@ class _ProfileScreenState extends State<ProfileScreen>
         );
         return;
       }
-      // Новую строку помечаем по её же id — так «вросла из нуля» отыграет
-      // именно она, даже если ключ ищется среди соседей.
-      final fresh = _service.tracks.where((t) => t.path == newPath).firstOrNull;
-      if (fresh != null) {
-        _newTrackIds.add(fresh.id);
-        Future.delayed(const Duration(milliseconds: 760), () {
-          if (mounted) setState(() => _newTrackIds.remove(fresh.id));
-        });
-      }
       _toast(Translations.t('profileMusicSet', context, 'Музыка сохранена'));
     } catch (_) {
       if (!mounted) return;
@@ -622,10 +626,6 @@ class _ProfileScreenState extends State<ProfileScreen>
           .where((t) => t.path == filePath)
           .firstOrNull;
       if (!mounted || fresh == null) return;
-      _newTrackIds.add(fresh.id);
-      Future.delayed(const Duration(milliseconds: 760), () {
-        if (mounted) setState(() => _newTrackIds.remove(fresh.id));
-      });
       Haptics.heavy();
       _toast(
         online != null
@@ -1568,6 +1568,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   /// Убрать трек: строку сначала ПЛАВНО схлопываем (см. `_removingTrackIds`),
   /// и только потом убираем из модели — соседи подаются вверх непрерывно.
   Future<void> _removeTrack(MusicTrack track) async {
+    if (_removingTrackIds.contains(track.id)) return;
     setState(() => _removingTrackIds.add(track.id));
     // Останавливаем не только играющий трек, но и стоящий на паузе: если
     // удалить именно его, в шторке осталось бы уведомление с треком,
@@ -1577,7 +1578,10 @@ class _ProfileScreenState extends State<ProfileScreen>
     if (_music.path == track.path) {
       unawaited(_music.stop(fade: false));
     }
-    await Future<void>.delayed(_trackCollapse);
+    if (!MotionPrefs.shouldReduceMotion) {
+      await WidgetsBinding.instance.endOfFrame;
+      await Future<void>.delayed(_trackCollapse);
+    }
     if (!mounted) return;
     await _service.removeTrack(track.id);
     if (!mounted) return;
