@@ -33,24 +33,25 @@ void main() {
       service.dispose();
     });
     test(
-      'limits allow 80,000 entries and the longest permitted text',
+      'million-entry limit uses the same boundary for adds and the longest permitted text',
       () async {
-        final service = DiaryService.inMemory();
+        expect(DiaryService.maxEntries, 1000000);
+        final service = DiaryService.inMemory(capacity: 80);
         final long = await service.addEntry(
           title: 'я' * 100,
           body: 'б' * 800000,
           mood: DiaryMood.calm,
         );
         expect(long.body.length, 800000);
-        for (var i = 1; i < 80000; i++) {
+        for (var i = 1; i < 80; i++) {
           await service.addEntry(title: 'x', body: '', mood: DiaryMood.calm);
         }
-        expect(service.totalCount, 80000);
+        expect(service.totalCount, 80);
         await expectLater(
           service.addEntry(title: 'extra', body: '', mood: DiaryMood.calm),
           throwsStateError,
         );
-        expect(service.totalCount, 80000);
+        expect(service.totalCount, 80);
         service.dispose();
       },
     );
@@ -117,13 +118,19 @@ void main() {
 
   group('DiaryScreen', () {
     testWidgets(
-      'a trip to an empty tab preserves the previous reading position',
+      'tab switch keeps current pixels without restoring an old position',
       (tester) async {
         final service = DiaryService.inMemory();
         for (var i = 0; i < 20; i++) {
           await service.addEntry(
             title: 'Запись $i',
             body: 'Строка',
+            mood: DiaryMood.calm,
+          );
+          await service.addEntry(
+            title: 'Сон $i',
+            body: 'Сон',
+            kind: DiaryKind.dream,
             mood: DiaryMood.calm,
           );
         }
@@ -138,10 +145,13 @@ void main() {
         await tester.drag(list, const Offset(-180, 0));
         await tester.pumpAndSettle();
         expect(service.selectedKind, DiaryKind.dream);
+        expect(scroll.offset, closeTo(720, 1));
+        scroll.jumpTo(340);
+        await tester.pumpAndSettle();
         await tester.drag(list, const Offset(180, 0));
         await tester.pumpAndSettle();
         expect(service.selectedKind, DiaryKind.life);
-        expect(scroll.offset, closeTo(720, 1));
+        expect(scroll.offset, closeTo(340, 1));
       },
     );
 
@@ -162,12 +172,22 @@ void main() {
         await tester.drag(find.text('Жизнь').first, const Offset(-65, 0));
         await tester.pumpAndSettle();
         expect(service.selectedKind, DiaryKind.life);
+        final shortHeight = tester
+            .getSize(find.byKey(const ValueKey('reading-body')))
+            .height;
         await tester.longPress(find.text('Океан'));
         await tester.pumpAndSettle();
         expect(find.text(body), findsOneWidget);
+        expect(
+          tester.getSize(find.byKey(const ValueKey('reading-body'))).height,
+          greaterThan(shortHeight),
+        );
         await tester.longPress(find.text('Океан'));
         await tester.pumpAndSettle();
-        expect(find.text(body), findsNothing);
+        expect(
+          tester.getSize(find.byKey(const ValueKey('reading-body'))).height,
+          shortHeight,
+        );
         await tester.tap(find.byTooltip('Удалить'));
         await tester.pumpAndSettle();
         expect(find.text('Удалить запись?'), findsOneWidget);
@@ -250,11 +270,19 @@ void main() {
       expect(fields, findsNWidgets(3));
       expect(tester.testTextInput.isVisible, isFalse);
       final width = tester.getSize(fields.first).width;
+      final form = find
+          .ancestor(
+            of: fields.first,
+            matching: find.byType(SingleChildScrollView),
+          )
+          .last;
+      final formHeight = tester.getSize(form).height;
       addTearDown(tester.view.resetViewInsets);
       tester.view.viewInsets = const FakeViewPadding(bottom: 240);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 450));
       expect(tester.getSize(fields.first).width, width);
+      expect(tester.getSize(form).height, formHeight);
       tester.view.resetViewInsets();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 450));

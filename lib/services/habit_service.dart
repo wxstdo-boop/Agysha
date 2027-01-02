@@ -120,7 +120,7 @@ class HabitService extends ChangeNotifier {
     if (lastDayUtc.isAfter(todayUtc)) {
       return h.copyWith(doneToday: false, streak: 0, lastDoneDate: null);
     }
-    final record = h.type == 'good' ? h.record : h.bestStreak;
+    final record = h.record;
     if (missedDue > 0) {
       return h.copyWith(
         doneToday: false,
@@ -263,7 +263,7 @@ class HabitService extends ChangeNotifier {
       // на 1 («минус один кружок» в карточке) — сегодняшний день больше не
       // засчитан. Возвращаем предыдущий плановый день (а если стрик
       // обнулился — на null, точки пропадают).
-      if (h.type == 'good' && h.streak > 0) {
+      if (h.streak > 0) {
         final newStreak = h.streak - 1;
         final today = mskToday();
         var previous = DateTime(today.year, today.month, today.day - 1);
@@ -293,11 +293,7 @@ class HabitService extends ChangeNotifier {
     int newStreak = h.streak;
     DateTime newLastDate = today;
 
-    if (h.type != 'good') {
-      // Вредная привычка: цепочки нет, только фикс даты.
-      newStreak = h.streak;
-      newLastDate = today;
-    } else if (h.lastDoneDate == null) {
+    if (h.lastDoneDate == null) {
       // Первая в жизни отметка: streak начинается с 1.
       newStreak = 1;
       newLastDate = today;

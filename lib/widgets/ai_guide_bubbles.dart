@@ -225,15 +225,17 @@ class _MessageBubble extends StatelessWidget {
                   scrollAxis: Axis.vertical,
                   fixedLabel: true,
                   followLabel: true,
+                  smoothPressOverlay: true,
+                  pressOverlay: pressTintOverlay(BorderRadius.circular(15), strength: .09),
                   matchTiltTiming: true,
                   pressedScale: message.text.length > 480 ? .981 : .956,
                   minTapProgress: .58,
                   softTilt: true,
                   maxTiltAngle: message.text.length > 480 ? .028 : .075,
-                  surfaceStretch: message.text.length > 480 ? .043 : .113,
+                  surfaceStretch: message.text.length > 480 ? .033 : .076,
                   curve: Curves.easeInOutSine,
-                  duration: const Duration(milliseconds: 365),
-                  releaseDuration: const Duration(milliseconds: 515),
+                  duration: const Duration(milliseconds: 505),
+                  releaseDuration: const Duration(milliseconds: 710),
                   keySurface: DecoratedBox(
                     decoration: _isReward
                         ? BoxDecoration(
@@ -354,9 +356,9 @@ class _MessageBubble extends StatelessWidget {
                                       ),
                                   // A selectable paragraph can be sampled at rest. The
                                   // editable layer in SelectableText bypassed TiltLabel.
-                                  child: TiltLabel(
-                                    stable: true,
-                                    child: _MessageSelection(
+                                  child: _MessageSelection(
+                                    child: TiltLabel(
+                                      stable: true,
                                       child: Text.rich(
                                         parseMarkdownSpans(
                                           message.displayText,

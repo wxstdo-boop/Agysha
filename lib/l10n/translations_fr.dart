@@ -723,6 +723,7 @@ const Map<String, String> _fr = {
   'addTime': 'Ajouter une heure',
   'today': 'Aujourd’hui',
   'yesterday': 'Hier',
+  'bestCleanRun': 'Meilleure série',
   'todayErased': 'Aujourd’hui effacé',
   'changelogTitle': 'Nouveautés',
   'dailyMotivation': 'Motivation du jour',

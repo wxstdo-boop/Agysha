@@ -146,37 +146,55 @@ class _DiaryKeyboardFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final inset = MediaQuery.viewInsetsOf(context).bottom;
     final safe = MediaQuery.viewPaddingOf(context);
+    final height = MediaQuery.sizeOf(context).height;
+    final available = (height - safe.vertical - 24).clamp(0.0, height);
+    final sheet = (height * .89).clamp(0.0, available);
+    final travel = (available - sheet) / 2;
     return Stack(
       fit: StackFit.expand,
       children: [
-        Positioned.fill(
-          bottom: inset,
-          child: const IgnorePointer(
-            child: ColoredBox(color: Color(0x52190738)),
-          ),
-        ),
-        TweenAnimationBuilder<double>(
-          tween: Tween(end: inset > safe.bottom ? inset : safe.bottom),
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 390),
-          curve: Curves.easeOutCubic,
-          builder: (_, lift, form) => Padding(
-            padding: EdgeInsets.fromLTRB(
-              12 + safe.left,
-              safe.top + 18,
-              12 + safe.right,
-              lift + 12,
+        const IgnorePointer(child: ColoredBox(color: Color(0x52190738))),
+        Padding(
+          padding: safe + const EdgeInsets.all(12),
+          child: Center(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: (inset - safe.bottom).clamp(0.0, travel)),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 360),
+              curve: Curves.easeOutCubic,
+              builder: (_, lift, form) =>
+                  Transform.translate(offset: Offset(0, -lift), child: form),
+              child: SizedBox(
+                height: sheet,
+                child: RepaintBoundary(child: child),
+              ),
             ),
-            child: form,
-          ),
-          child: MediaQuery.removeViewInsets(
-            context: context,
-            removeBottom: true,
-            child: RepaintBoundary(child: child),
           ),
         ),
       ],
+    );
+  }
+}
+
+// Only the scroll extent follows the IME. The form keeps its size and
+// TextField still receives system insets for caret visibility.
+class _EditorScroll extends StatelessWidget {
+  const _EditorScroll({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottom = MediaQuery.viewPaddingOf(context).bottom;
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        17,
+        17,
+        17,
+        17 + (inset - bottom).clamp(0.0, inset),
+      ),
+      child: child,
     );
   }
 }
@@ -393,6 +411,7 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
         ),
         child: SizedBox(
           width: double.infinity,
+          height: double.infinity,
           child: Material(
             elevation: 0,
             surfaceTintColor: Colors.transparent,
@@ -405,8 +424,7 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
               borderRadius: BorderRadius.circular(31),
               side: const BorderSide(color: Color(0x599F83FF), width: 1.35),
             ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(17),
+            child: _EditorScroll(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -676,10 +694,6 @@ class DiaryKinds extends StatelessWidget {
                         releaseCurve: Curves.easeInOutSine,
                         duration: const Duration(milliseconds: 490),
                         releaseDuration: const Duration(milliseconds: 715),
-                        pressOverlay: pressTintOverlay(
-                          Radii.pillAll,
-                          strength: .11,
-                        ),
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: () {

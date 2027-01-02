@@ -90,6 +90,21 @@ void main() {
   DateTime day(int back) =>
       HabitService.mskToday().subtract(Duration(days: back));
 
+  test('clean days count once, undo rolls back and a gap keeps the best', () async {
+    final svc = HabitService();
+    await seed(svc, makeHabit(streak: 3, lastDone: day(1)).copyWith(type: 'bad'));
+    await svc.toggle('h1');
+    expect(one(svc).record, 4);
+    await svc.toggle('h1');
+    expect(one(svc).record, 3);
+    await svc.toggle('h1');
+    expect(one(svc).record, 4);
+    await seed(svc, makeHabit(streak: 4, lastDone: day(2)).copyWith(type: 'bad'));
+    await svc.load();
+    expect(one(svc).streak, 0);
+    expect(one(svc).record, 4);
+  });
+
   test('пропуск обнуляет текущую серию, рекорд переживает перезапуск', () async {
     final svc = HabitService();
     await seed(svc, makeHabit(streak: 7, lastDone: day(2)));

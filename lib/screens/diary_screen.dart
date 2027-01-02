@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart'
-    show RenderSliverMultiBoxAdaptor, SliverMultiBoxAdaptorParentData;
+    show
+        OverflowBoxFit,
+        RenderSliverMultiBoxAdaptor,
+        SliverMultiBoxAdaptorParentData;
 
 import '../models/diary_entry.dart';
 import '../services/diary_service.dart';
@@ -36,7 +39,10 @@ class _DiaryScreenState extends State<DiaryScreen>
   String? _inserting;
   int _count = 0;
   final _listKey = GlobalKey();
-  final _positions = <DiaryKind, double>{};
+  List<DiaryEntry>? _source;
+  DiaryKind? _listedKind;
+  List<DiaryEntry> _listed = const [];
+  final _indices = <String, int>{};
   final _scroll = ScrollController(keepScrollOffset: false);
   late final _pin = AnimationController(
     vsync: this,
@@ -122,15 +128,9 @@ class _DiaryScreenState extends State<DiaryScreen>
       await Future<void>.delayed(const Duration(milliseconds: 155));
     }
     if (!mounted || id != _switchId || kind == _visible) return;
-    if (_scroll.hasClients) _positions[_visible] = _scroll.offset;
-    final destination = _positions[kind] ?? _positions[_visible] ?? 0;
+    // One scroll position for both sections. The viewport clamps it
+    // naturally when the destination list is shorter.
     setState(() => _visible = kind);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || id != _switchId || !_scroll.hasClients) return;
-      final p = _scroll.position;
-      final target = destination.clamp(p.minScrollExtent, p.maxScrollExtent);
-      if ((target - p.pixels).abs() > .5) _scroll.jumpTo(target);
-    });
   }
 
   bool _hasSpace() {
@@ -269,9 +269,20 @@ class _DiaryScreenState extends State<DiaryScreen>
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final violetSurface = Color.alphaBlend(_violetTint, cs.surface);
-    final entries = _diary.entries
-        .where((e) => e.kind == _visible)
-        .toList(growable: false);
+    final source = _diary.entries;
+    if (!identical(source, _source) || _listedKind != _visible) {
+      _source = source;
+      _listedKind = _visible;
+      _indices.clear();
+      _listed = [
+        for (final entry in source)
+          if (entry.kind == _visible) entry,
+      ];
+      for (var i = 0; i < _listed.length; i++) {
+        _indices[_listed[i].id] = i;
+      }
+    }
+    final entries = _listed;
 
     return RouteSurface(
       color: violetSurface,
@@ -406,10 +417,7 @@ class _DiaryScreenState extends State<DiaryScreen>
                                 itemCount: entries.length,
                                 findChildIndexCallback: (key) {
                                   if (key is! ValueKey<String>) return null;
-                                  final i = entries.indexWhere(
-                                    (e) => e.id == key.value,
-                                  );
-                                  return i < 0 ? null : i;
+                                  return _indices[key.value];
                                 },
                                 itemBuilder: (_, i) {
                                   final entry = entries[i];
@@ -953,6 +961,7 @@ class _DiaryEntryCard extends StatelessWidget {
 
     return PressScale(
       pressedScale: .968,
+      pressAlignment: Alignment.topCenter,
       liquidCard: true,
       matchTiltTiming: true,
       softTilt: true,
@@ -1064,24 +1073,19 @@ class _DiaryEntryCard extends StatelessWidget {
                         ],
                       ),
                       child: SizedBox(
-                        key: ValueKey((entry.title, entry.body, expanded)),
+                        key: ValueKey((entry.title, entry.body)),
                         width: double.infinity,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            TiltLabel(
-                              stable: true,
-                              child: Text(
-                                entry.displayTitle,
-                                maxLines: expanded ? null : 2,
-                                overflow: expanded
-                                    ? TextOverflow.clip
-                                    : TextOverflow.ellipsis,
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  fontSize: 22,
-                                  height: 1.22,
-                                  fontWeight: FontWeight.w800,
-                                ),
+                            _ReadingLines(
+                              text: entry.displayTitle,
+                              expanded: expanded,
+                              lines: 2,
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontSize: 22,
+                                height: 1.22,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                             if (entry.body.isNotEmpty) ...[
@@ -1152,13 +1156,53 @@ class _EntryText extends StatelessWidget {
     if (expanded && body.length > 6000) {
       return _LongReadingPane(body: body, style: style);
     }
-    return TiltLabel(
-      stable: true,
-      child: Text(
-        expanded ? body : body.trimLeft().characters.take(640).toString(),
-        maxLines: expanded ? null : 6,
-        overflow: expanded ? TextOverflow.clip : TextOverflow.ellipsis,
-        style: style,
+    return _ReadingLines(
+      text: body.length > 6000 ? body.characters.take(640).toString() : body,
+      lines: 6,
+      expanded: expanded,
+      style: style,
+    );
+  }
+}
+
+// Lay out the paragraph once at its reading width. Only the viewport
+// changes height, including during a reversal or an interrupted press.
+class _ReadingLines extends StatelessWidget {
+  const _ReadingLines({
+    required this.text,
+    required this.lines,
+    required this.expanded,
+    required this.style,
+  });
+  final String text;
+  final int lines;
+  final bool expanded;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final font = MediaQuery.textScalerOf(context).scale(style?.fontSize ?? 18);
+    return ClipRect(
+      key: lines == 6 ? const ValueKey('reading-body') : null,
+      child: AnimatedSize(
+        alignment: Alignment.topLeft,
+        duration: MotionPrefs.shouldReduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 630),
+        curve: Curves.easeInOutSine,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: expanded
+                ? double.infinity
+                : (font * (style?.height ?? 1.43) * lines).ceilToDouble(),
+          ),
+          child: OverflowBox(
+            fit: OverflowBoxFit.deferToChild,
+            alignment: Alignment.topLeft,
+            maxHeight: double.infinity,
+            child: TiltLabel(stable: true, child: Text(text, style: style)),
+          ),
+        ),
       ),
     );
   }
