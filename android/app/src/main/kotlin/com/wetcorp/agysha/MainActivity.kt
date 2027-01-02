@@ -656,6 +656,11 @@ class MainActivity : AudioServiceActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             view.setSurfaceLifecycle(android.view.SurfaceView.SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT)
             if (isRealme) {
+                // A separate opaque SurfaceView gets a black resize layer
+                // during IME and Recents transitions. Request RGBA before
+                // attachment so Android can composite the themed backdrop
+                // instead. Flutter still paints an opaque root each frame.
+                view.holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
                 flutterHolder = view.holder
                 view.holder.addCallback(object : android.view.SurfaceHolder.Callback {
                     override fun surfaceCreated(holder: android.view.SurfaceHolder) {

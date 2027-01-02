@@ -100,15 +100,17 @@ class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
       child: Row(
         children: [
           PressScale(
-            pressedScale: .89,
+            pressedScale: .86,
             keyStretch: true,
-            surfaceStretch: .21,
-            minTapProgress: .62,
-            curve: Curves.easeOutCubic,
+            surfaceStretch: .22,
+            trackOverlappingPointers: true,
+            maxTiltAngle: .21,
+            minTapProgress: .57,
+            curve: Curves.easeInOutSine,
             releaseCurve: Curves.easeInOutSine,
-            duration: const Duration(milliseconds: 240),
+            duration: const Duration(milliseconds: 460),
             softTilt: true,
-            releaseDuration: const Duration(milliseconds: 610),
+            releaseDuration: const Duration(milliseconds: 780),
             scrollAxis: Axis.vertical,
             keySurface: Center(
               child: SizedBox.square(

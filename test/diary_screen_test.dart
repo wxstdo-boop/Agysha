@@ -2,10 +2,37 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:agysha/models/diary_entry.dart';
+import 'package:agysha/utils/diary_ink.dart';
+import 'package:agysha/utils/context_menu.dart';
 import 'package:agysha/screens/diary_screen.dart';
 import 'package:agysha/services/diary_service.dart';
 
 void main() {
+  test(
+    'diary italic ranges move with edits, split, and restore legacy notes',
+    () {
+      final original = DiaryEntry.fromJson({
+        'body': 'one🍬two',
+        'italic': true,
+      });
+      final c = DiaryInk(original.body, original.bodyInk);
+      expect(c.ranges, [const TextRange(start: 0, end: 8)]);
+      c.selection = const TextSelection(baseOffset: 5, extentOffset: 3);
+      c.toggleItalic();
+      expect(c.ranges, [
+        const TextRange(start: 0, end: 3),
+        const TextRange(start: 5, end: 8),
+      ]);
+      c.value = const TextEditingValue(
+        text: 'one two',
+        selection: TextSelection.collapsed(offset: 4),
+      );
+      expect(c.ranges.last, const TextRange(start: 4, end: 7));
+      expect(DiaryInk.span(c.text, null, c.ranges).toPlainText(), 'one two');
+      c.dispose();
+    },
+  );
+
   group('DiaryService', () {
     test('15 tags, 30 graphemes per tag, including joined emoji', () async {
       final service = DiaryService.inMemory();
@@ -296,14 +323,33 @@ void main() {
       expect(find.text('Что хочется запомнить?'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('Что хочется запомнить?'), findsNothing);
-      await tester.tap(find.byTooltip('Курсив'));
-      await tester.pump();
-      expect(tester.widget<TextField>(fields.at(1)).style?.fontStyle, FontStyle.italic);
+      expect(find.byTooltip('Курсив'), findsNothing);
+      expect(find.text('Новый День — Новый Ты🦊'), findsOneWidget);
       await tester.enterText(fields.first, 'Полёт');
       final height = tester.getSize(fields.at(1)).height;
       await tester.enterText(fields.at(1), 'Вижу море\n' * 40);
       await tester.pump(const Duration(milliseconds: 500));
       expect(tester.getSize(fields.at(1)).height, height);
+      final input =
+          tester.widget<TextField>(fields.at(1)).controller! as DiaryInk;
+      input.selection = const TextSelection(baseOffset: 5, extentOffset: 9);
+      await tester.pump();
+      final editable = tester.state<EditableTextState>(
+        find.descendant(of: fields.at(1), matching: find.byType(EditableText)),
+      );
+      editable.showToolbar();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      final menu = tester.widget<SmoothSelectionMenu>(
+        find.byType(SmoothSelectionMenu),
+      );
+      menu.buttonItems
+          .singleWhere((item) => item.type == ContextMenuButtonType.custom)
+          .onPressed!();
+      await tester.pump();
+      expect(input.text, 'Вижу море\n' * 40);
+      expect(input.atOffset(const TextStyle(), 5).fontStyle, FontStyle.italic);
+      expect(input.atOffset(const TextStyle(), 4).fontStyle, isNull);
       await tester.enterText(fields.last, 'море');
       await tester.tap(find.byIcon(Icons.add_rounded).last);
       await tester.pump();
@@ -317,9 +363,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       expect(service.entries.single.kind, DiaryKind.dream);
       expect(service.entries.single.tags, ['море']);
-      expect(service.entries.single.italic, isTrue);
+      expect(service.entries.single.bodyInk, [
+        const TextRange(start: 5, end: 9),
+      ]);
       final saved = DiaryEntry.fromJson(service.entries.single.toJson());
-      expect(saved.copyWith(pinned: true).italic, isTrue);
+      expect(saved.copyWith(pinned: true).bodyInk, [
+        const TextRange(start: 5, end: 9),
+      ]);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 6));
     });
@@ -336,12 +386,7 @@ void main() {
 
         expect(find.text('Дневник'), findsOneWidget);
         expect(find.text('Страницы пока чисты'), findsOneWidget);
-        final scroll = tester.widget<CustomScrollView>(find.byType(CustomScrollView).first).controller!;
-        scroll.jumpTo(scroll.position.maxScrollExtent);
-        await tester.pumpAndSettle();
-        expect(find.text('Новый День — Новый Ты🦊'), findsOneWidget);
-        scroll.jumpTo(0);
-        await tester.pumpAndSettle();
+        expect(find.text('Новый День — Новый Ты🦊'), findsNothing);
 
         await service.addEntry(
           title: 'Утренний фокус',

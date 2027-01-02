@@ -8,6 +8,7 @@ import 'package:agysha/utils/date_keys.dart';
 import 'package:agysha/services/ai_chat_store.dart';
 import 'package:agysha/services/ai_guide_service.dart';
 import 'package:agysha/widgets/ai_guide.dart';
+import 'package:agysha/widgets/tilt_surface.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -114,6 +115,9 @@ void main() {
       final label = find.descendant(of: body, matching: find.byType(SelectionArea));
       final atRest = tester.getRect(label);
       final paragraphSize = tester.getSize(label);
+      final ink = find.descendant(of: label, matching: find.byType(TiltLabel)).first;
+      final cached = TiltLabel.debugInk(tester.renderObject(ink));
+      expect(cached, isNotNull);
       final gesture = await tester.startGesture(
         tester.getRect(body).topLeft + const Offset(14, 11),
       );
@@ -131,7 +135,8 @@ void main() {
       final pose = matrix('press_scale_transform');
       expect(pose.entry(0, 0), lessThan(.98));
       expect(pose.entry(2, 0).abs(), greaterThan(.001));
-      expect(matrix('key_glass').isIdentity(), isTrue);
+      expect(matrix('key_glass').isIdentity(), isFalse);
+      expect(TiltLabel.debugInk(tester.renderObject(ink)), same(cached));
       await gesture.cancel();
       await frames(14);
       expect(matrix('press_scale_transform').isIdentity(), isTrue);

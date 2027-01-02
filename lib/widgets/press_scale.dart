@@ -948,6 +948,10 @@ class _PressScaleState extends State<PressScale> {
               final pull = 1 + .15 * math.sin(math.pi * v);
               glass.setTranslationRaw(direction.dx * 3.8 * v, direction.dy * 2.8 * v, 0);
               applyPressStretch(glass, direction, amount * .38 * pull);
+            } else if (widget.liquidCard && widget.elasticEdges) {
+              // Stretch only the message plate. The shared transform still
+              // carries the text, without shearing distances between glyphs.
+              applyPressStretch(glass, _tiltNotifier.value, .026 * v);
             } else if (widget.keyStretch) {
               // A centre press bulges along the horizontal axis too.
               final bulge = v * (.52 + .16 * math.sin(math.pi * v)) * widget.surfaceStretch;
@@ -1127,7 +1131,9 @@ class _PressScaleState extends State<PressScale> {
           // the finger approaches the rim, leaving a clear centre depression.
           final reach = currentTilt.distance.clamp(0.0, 1.0);
           final edgeWeight = reach * reach * (3 - 2 * reach);
-          applyPressStretch(matrix, currentTilt, pull * (.10 + .62 * edgeWeight));
+          if (surface == null) {
+            applyPressStretch(matrix, currentTilt, pull * (.10 + .62 * edgeWeight));
+          }
         }
         if (tiltActive) {
           matrix.multiply(tiltMatrix);
