@@ -246,6 +246,10 @@ void main() {
 
     final badge = find.text('Сегодня очищено');
     expect(badge, findsOneWidget);
+    final record = find.text('Лучшая серия');
+    expect(record, findsOneWidget);
+    expect(find.text('0 дней'), findsOneWidget);
+    expect(tester.getTopLeft(record).dx, greaterThan(tester.getTopRight(badge).dx));
 
     final container = tester.widget<AnimatedContainer>(
       find.ancestor(of: badge, matching: find.byType(AnimatedContainer)).first,

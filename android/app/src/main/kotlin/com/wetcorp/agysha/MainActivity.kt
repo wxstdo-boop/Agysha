@@ -209,7 +209,7 @@ class MainActivity : AudioServiceActivity() {
      */
     override fun onStart() {
         super.onStart()
-        if (isRealme && !useTexture && Build.VERSION.SDK_INT >= 34 && lastFlutterSurface != null) {
+        if (isRealme && Build.VERSION.SDK_INT >= 34 && lastFlutterSurface != null) {
             revealWhenRendered()
         }
         walletGravity.visible(true)
@@ -273,7 +273,7 @@ class MainActivity : AudioServiceActivity() {
         // The embedding sets FlutterView to GONE on stop. Keep its layout
         // while hidden so Recents does not collapse and remeasure the
         // attached SurfaceView. The embedding restores visibility on start.
-        val retainedView = if (isRealme && !useTexture && Build.VERSION.SDK_INT >= 34) {
+        val retainedView = if (isRealme && Build.VERSION.SDK_INT >= 34) {
             findViewById<android.view.View>(io.flutter.embedding.android.FlutterActivity.FLUTTER_VIEW_ID)
                 ?.takeIf { it.visibility == android.view.View.VISIBLE }
         } else null
@@ -314,7 +314,15 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        lastFlutterSurface?.let { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(it)) }
+        // SurfaceView already gates first draw on the first Flutter frame.
+        // On realme UI the second (system) exit fade can expose the window
+        // between the Android splash and Flutter's own animated gradient.
+        if (isRealme && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splash -> splash.remove() }
+        }
+        if (savedInstanceState != null) {
+            lastFlutterSurface?.let { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(it)) }
+        }
         // Flutter paints the selected palette itself. Don't let Android
         // recolour the activity while restoring the first visible frame.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -483,12 +491,6 @@ class MainActivity : AudioServiceActivity() {
 
     private val isRealme: Boolean
         get() = Build.BRAND.equals("realme", true) || Build.MANUFACTURER.equals("realme", true)
-    // Realme 14 5G can expose a black SurfaceView in Recents even
-    // with an attached buffer. Composite this model in the activity.
-    private val useTexture: Boolean
-        get() = isRealme && (Build.VERSION.SDK_INT < 34 ||
-            Build.MODEL.equals("RMX5070", true) ||
-            Build.MODEL.equals("realme 14 5G", true))
     private var flutterHolder: android.view.SurfaceHolder? = null
     private var seamlessRate: Float? = null
     private fun requestSeamlessRate(holder: android.view.SurfaceHolder?, rate: Float) {
@@ -527,12 +529,7 @@ class MainActivity : AudioServiceActivity() {
                 val rate = target?.refreshRate ?: 0f
                 if (seamlessRate != rate) {
                     seamlessRate = rate
-                    if (useTexture) {
-                        attrs.preferredRefreshRate = rate
-                        window.attributes = attrs
-                    } else {
-                        requestSeamlessRate(flutterHolder, rate)
-                    }
+                    requestSeamlessRate(flutterHolder, rate)
                 }
                 return true
             }
@@ -640,7 +637,7 @@ class MainActivity : AudioServiceActivity() {
     // while Android scales the activity into Recents. Keep the image and
     // the activity in one composition on these devices.
     override fun getRenderMode(): io.flutter.embedding.android.RenderMode {
-        if (useTexture) {
+        if (isRealme && Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             return io.flutter.embedding.android.RenderMode.texture
         }
         return super.getRenderMode()
@@ -680,7 +677,12 @@ class MainActivity : AudioServiceActivity() {
                     result.notImplemented()
                 } else {
                     lastFlutterSurface = color
-                    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(color))
+                    val backdrop = window.decorView.background as? android.graphics.drawable.ColorDrawable
+                    if (backdrop == null) {
+                        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(color))
+                    } else if (backdrop.color != color) {
+                        (backdrop.mutate() as android.graphics.drawable.ColorDrawable).color = color
+                    }
                     result.success(null)
                 }
             }

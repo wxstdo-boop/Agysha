@@ -40,9 +40,11 @@ class _DiaryScreenState extends State<DiaryScreen>
   int _count = 0;
   final _listKey = GlobalKey();
   List<DiaryEntry>? _source;
-  DiaryKind? _listedKind;
-  List<DiaryEntry> _listed = const [];
-  final _indices = <String, int>{};
+  final _sections = <DiaryKind, List<DiaryEntry>>{};
+  final _indices = <DiaryKind, Map<String, int>>{};
+  DateTime? _summaryDay;
+  int _week = 0;
+  int _streak = 0;
   final _scroll = ScrollController(keepScrollOffset: false);
   late final _pin = AnimationController(
     vsync: this,
@@ -203,6 +205,7 @@ class _DiaryScreenState extends State<DiaryScreen>
         kind: res.kind,
         title: res.title,
         body: res.body,
+        italic: res.italic,
         mood: res.mood,
         tags: res.tags,
         pinned: res.pinned,
@@ -230,6 +233,7 @@ class _DiaryScreenState extends State<DiaryScreen>
           kind: res.kind,
           title: res.title.trim(),
           body: res.body.trimRight(),
+          italic: res.italic,
           mood: res.mood,
           tags: res.tags,
           pinned: res.pinned,
@@ -270,19 +274,32 @@ class _DiaryScreenState extends State<DiaryScreen>
     final cs = theme.colorScheme;
     final violetSurface = Color.alphaBlend(_violetTint, cs.surface);
     final source = _diary.entries;
-    if (!identical(source, _source) || _listedKind != _visible) {
+    if (!identical(source, _source)) {
       _source = source;
-      _listedKind = _visible;
+      _sections.clear();
       _indices.clear();
-      _listed = [
-        for (final entry in source)
-          if (entry.kind == _visible) entry,
-      ];
-      for (var i = 0; i < _listed.length; i++) {
-        _indices[_listed[i].id] = i;
-      }
+      _summaryDay = null;
     }
-    final entries = _listed;
+    // A tab switch only changes the viewport. Build each index once per
+    // revision, without revisiting all journal dates on every tap.
+    final entries = _sections.putIfAbsent(_visible, () {
+      final rows = <DiaryEntry>[];
+      final positions = <String, int>{};
+      for (final entry in source) {
+        if (entry.kind != _visible) continue;
+        positions[entry.id] = rows.length;
+        rows.add(entry);
+      }
+      _indices[_visible] = positions;
+      return rows;
+    });
+    final indices = _indices[_visible]!;
+    final today = DateUtils.dateOnly(DateTime.now());
+    if (_summaryDay != today) {
+      _summaryDay = today;
+      _week = _diary.entriesThisWeek;
+      _streak = _diary.currentStreakDays;
+    }
 
     return RouteSurface(
       color: violetSurface,
@@ -397,7 +414,7 @@ class _DiaryScreenState extends State<DiaryScreen>
                           Spacing.md,
                           0,
                           Spacing.md,
-                          96,
+                          12,
                         ),
                         sliver: !_diary.isLoaded
                             ? SliverToBoxAdapter(
@@ -417,7 +434,7 @@ class _DiaryScreenState extends State<DiaryScreen>
                                 itemCount: entries.length,
                                 findChildIndexCallback: (key) {
                                   if (key is! ValueKey<String>) return null;
-                                  return _indices[key.value];
+                                  return indices[key.value];
                                 },
                                 itemBuilder: (_, i) {
                                   final entry = entries[i];
@@ -490,6 +507,29 @@ class _DiaryScreenState extends State<DiaryScreen>
                               ),
                       ),
                     ),
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 14, 12, 26),
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: TiltLabel(
+                              stable: true,
+                              child: Text(
+                                'Новый День — Новый Ты🦊',
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: cs.onSurface.withValues(alpha: .55),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -502,8 +542,8 @@ class _DiaryScreenState extends State<DiaryScreen>
 
   Widget _heroSummaryCard(ThemeData theme) {
     final total = _diary.totalCount;
-    final week = _diary.entriesThisWeek;
-    final streak = _diary.currentStreakDays;
+    final week = _week;
+    final streak = _streak;
 
     return Container(
       decoration: BoxDecoration(
@@ -1073,7 +1113,7 @@ class _DiaryEntryCard extends StatelessWidget {
                         ],
                       ),
                       child: SizedBox(
-                        key: ValueKey((entry.title, entry.body)),
+                        key: ValueKey((entry.title, entry.body, entry.italic)),
                         width: double.infinity,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1090,7 +1130,11 @@ class _DiaryEntryCard extends StatelessWidget {
                             ),
                             if (entry.body.isNotEmpty) ...[
                               const SizedBox(height: 7),
-                              _EntryText(body: entry.body, expanded: expanded),
+                              _EntryText(
+                                body: entry.body,
+                                expanded: expanded,
+                                italic: entry.italic,
+                              ),
                             ],
                           ],
                         ),
@@ -1140,7 +1184,12 @@ class _DiaryEntryCard extends StatelessWidget {
 }
 
 class _EntryText extends StatelessWidget {
-  const _EntryText({required this.body, required this.expanded});
+  const _EntryText({
+    required this.body,
+    required this.expanded,
+    required this.italic,
+  });
+  final bool italic;
   final String body;
   final bool expanded;
 
@@ -1150,6 +1199,7 @@ class _EntryText extends StatelessWidget {
     final style = theme.textTheme.bodyLarge?.copyWith(
       fontSize: 18,
       height: 1.43,
+      fontStyle: italic ? FontStyle.italic : FontStyle.normal,
       color: theme.colorScheme.onSurface.withValues(alpha: .84),
     );
     // Avoid laying out hundreds of thousands of characters in one paragraph.

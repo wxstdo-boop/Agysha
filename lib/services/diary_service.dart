@@ -291,6 +291,7 @@ class DiaryService extends ChangeNotifier {
     required DiaryMood mood,
     List<String> tags = const [],
     bool pinned = false,
+    bool italic = false,
   }) async {
     if (!_loaded) await load();
     final now = DateTime.now();
@@ -301,6 +302,7 @@ class DiaryService extends ChangeNotifier {
       id: _nextId(),
       title: title.trim(),
       body: body.trimRight(),
+      italic: italic,
       mood: mood,
       tags: List<String>.unmodifiable(
         tags.map((t) => t.trim()).where((t) => t.isNotEmpty).toSet(),

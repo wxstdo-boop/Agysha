@@ -23,6 +23,7 @@ class DiaryEditorSaved extends DiaryEditorResult {
     required this.mood,
     required this.tags,
     required this.pinned,
+    this.italic = false,
   });
 
   final String title;
@@ -31,6 +32,7 @@ class DiaryEditorSaved extends DiaryEditorResult {
   final DiaryKind kind;
   final List<String> tags;
   final bool pinned;
+  final bool italic;
 }
 
 class DiaryEditorDeleted extends DiaryEditorResult {
@@ -215,6 +217,7 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
   late DiaryMood _mood;
   late List<String> _tags;
   late bool _pinned;
+  late bool _italic = widget.initial?.italic ?? false;
 
   late DiaryKind _kind = widget.kind;
   final _removing = <String>{};
@@ -300,6 +303,7 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
         tags: _tags.where((t) => !_removing.contains(t)).toList(),
         kind: _kind,
         pinned: _pinned,
+        italic: _italic,
       ),
     );
   }
@@ -335,12 +339,15 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
             ),
             child: SmoothTyping(
               controller: controller,
-              smoothCursor: true,
+              smoothCursor: !body || !_longText,
               enabled: !body || !_longText,
               animateHeight: false,
               glyphLimit: body ? 2400 : null,
               style: TextStyle(
                 fontSize: body ? 17 : 18,
+                fontStyle: body && _italic
+                    ? FontStyle.italic
+                    : FontStyle.normal,
                 height: 1.4,
                 fontWeight: body ? FontWeight.w500 : FontWeight.w600,
                 color: cs.onSurface.withValues(alpha: .83),
@@ -352,7 +359,8 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
                   scrollController: scroll,
                   style: style,
                   magnifierConfiguration: TextMagnifierConfiguration.disabled,
-                  showCursor: !SmoothTyping.animatedCaret(ctx),
+                  showCursor:
+                      (body && _longText) || !SmoothTyping.animatedCaret(ctx),
                   selectionControls: SmoothTyping.balls(ctx),
                   contextMenuBuilder: minimalContextMenuBuilder,
                   minLines: body ? 7 : 1,
@@ -367,7 +375,19 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
                       }) => null,
                   onSubmitted: tag ? _addTag : null,
                   decoration: InputDecoration(
-                    hintText: hint,
+                    hintText: body ? null : hint,
+                    hint: body
+                        ? AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 435),
+                            switchInCurve: Curves.easeInOutSine,
+                            switchOutCurve: Curves.easeInOutSine,
+                            layoutBuilder: (current, old) => Stack(
+                              alignment: Alignment.centerLeft,
+                              children: [...old, ?current],
+                            ),
+                            child: Text(hint, key: ValueKey(hint)),
+                          )
+                        : null,
                     hintStyle: TextStyle(
                       color: cs.onSurface.withValues(alpha: .49),
                     ),
@@ -381,7 +401,18 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
                       horizontal: 16,
                       vertical: 14,
                     ),
-                    suffixIcon: tag
+                    suffixIcon: body
+                        ? Semantics(
+                            toggled: _italic,
+                            child: DiaryAction(
+                              icon: _italic
+                                  ? Icons.format_italic
+                                  : Icons.format_italic_outlined,
+                              label: 'Курсив',
+                              onTap: () => setState(() => _italic = !_italic),
+                            ),
+                          )
+                        : tag
                         ? DiaryAction(
                             icon: Icons.add_rounded,
                             label: 'Добавить тег',
@@ -535,7 +566,7 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
                     pressedScale: .94,
                     enabled: _ready,
                     child: TweenAnimationBuilder<double>(
-                      duration: const Duration(milliseconds: 375),
+                      duration: const Duration(milliseconds: 590),
                       curve: Curves.easeInOutSine,
                       tween: Tween(end: _ready ? 1.0 : 0.0),
                       builder: (_, t, child) {
@@ -550,12 +581,18 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
                             gradient: LinearGradient(
                               colors: [
                                 Color.lerp(
-                                  cs.onSurface.withValues(alpha: .07),
+                                  Color.alphaBlend(
+                                    cs.onSurface.withValues(alpha: .07),
+                                    cs.surfaceContainerLow,
+                                  ),
                                   const Color(0xff8254d5),
                                   t,
                                 )!,
                                 Color.lerp(
-                                  cs.onSurface.withValues(alpha: .09),
+                                  Color.alphaBlend(
+                                    cs.onSurface.withValues(alpha: .09),
+                                    cs.surfaceContainerLow,
+                                  ),
                                   const Color(0xff5934b4),
                                   t,
                                 )!,
@@ -565,6 +602,9 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
                           child: TextButton(
                             style: TextButton.styleFrom(
                               minimumSize: const Size(0, 54),
+                              backgroundColor: Colors.transparent,
+                              disabledBackgroundColor: Colors.transparent,
+                              animationDuration: Duration.zero,
                             ),
                             onPressed: _ready ? _submit : null,
                             child: TiltLabel(
@@ -623,7 +663,8 @@ class DiaryAction extends StatelessWidget {
           key: ValueKey(icon),
           size: 21,
           color:
-              icon == Icons.push_pin_rounded ||
+              icon == Icons.format_italic ||
+                  icon == Icons.push_pin_rounded ||
                   icon == Icons.delete_outline_rounded
               ? const Color(0xFF9F83FF)
               : Theme.of(context).colorScheme.onSurfaceVariant,
@@ -651,26 +692,39 @@ class DiaryKinds extends StatelessWidget {
         child: Stack(
           children: [
             Positioned.fill(
-              child: AnimatedAlign(
-                alignment: value == DiaryKind.dream
-                    ? Alignment.centerRight
-                    : Alignment.centerLeft,
-                duration: const Duration(milliseconds: 595),
-                curve: Curves.easeInOutCubic,
-                child: FractionallySizedBox(
-                  widthFactor: .5,
-                  heightFactor: 1,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 585),
-                    curve: Curves.easeInOutSine,
-                    decoration: BoxDecoration(
-                      borderRadius: Radii.pillAll,
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: value == DiaryKind.dream
-                            ? const [Color(0x596776E9), Color(0x427C4BCA)]
-                            : const [Color(0x5DA068D7), Color(0x437C51BB)],
+              child: RepaintBoundary(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FractionallySizedBox(
+                    widthFactor: .5,
+                    heightFactor: 1,
+                    child: TweenAnimationBuilder<double>(
+                      duration: const Duration(milliseconds: 545),
+                      curve: Curves.easeInOutSine,
+                      tween: Tween(end: value == DiaryKind.dream ? 1.0 : 0.0),
+                      builder: (_, t, _) => FractionalTranslation(
+                        translation: Offset(t, 0),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: Radii.pillAll,
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                Color.lerp(
+                                  const Color(0x5DA068D7),
+                                  const Color(0x596776E9),
+                                  t,
+                                )!,
+                                Color.lerp(
+                                  const Color(0x437C51BB),
+                                  const Color(0x427C4BCA),
+                                  t,
+                                )!,
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -711,7 +765,8 @@ class DiaryKinds extends StatelessWidget {
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: AnimatedOpacity(
-                                  duration: const Duration(milliseconds: 310),
+                                  duration: const Duration(milliseconds: 465),
+                                  curve: Curves.easeInOutSine,
                                   opacity: value == k ? .90 : .63,
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
