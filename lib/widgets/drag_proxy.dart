@@ -22,7 +22,7 @@ const habitLowerTravel = 20.0;
 /// On SDKs exposing a read-only wrapper, retain the native duration.
 void softenDrop(Animation<double> animation) {
   if (animation is AnimationController && animation.reverseDuration == null) {
-    animation.reverseDuration = const Duration(milliseconds: 630);
+    animation.reverseDuration = const Duration(milliseconds: 780);
   }
 }
 
@@ -107,7 +107,7 @@ Widget buildDragProxy(
     builder: (context, child) {
       final t = Curves.easeInOutSine.transform(animation.value.clamp(0.0, 1.0));
       final scale = 1.0 + (softLift ? 0.0 : 0.02) * t;
-      final ringAlpha = 0.45 * (softLift ? t : animation.value);
+      final ringAlpha = 0.45 * t;
       return Transform.scale(
         scale: scale,
         child: Stack(
@@ -507,11 +507,29 @@ class _FingerDrag extends Drag {
   double _speed = 0;
   static const _edge = 82.0;
 
+  // Touch sampling can exceed the display refresh rate. Reorder scans all
+  // mounted rows per update. Keep the full delta but scan once per frame.
+  DragUpdateDetails? _pending;
+
+  void _flushMotion() {
+    final motion = _pending;
+    _pending = null;
+    if (motion != null && _scrollable.mounted) {
+      _updateWithoutNativeEdgeScroll(() => _delegate.update(motion));
+    }
+  }
+
   @override
   void update(DragUpdateDetails details) {
     if (!_active || !_scrollable.mounted) return;
     _finger = details.globalPosition;
-    _updateWithoutNativeEdgeScroll(() => _delegate.update(details));
+    final previous = _pending;
+    _pending = previous == null ? details : DragUpdateDetails(
+      delta: previous.delta + details.delta,
+      sourceTimeStamp: details.sourceTimeStamp,
+      globalPosition: _finger,
+      localPosition: details.localPosition,
+    );
     _schedule();
   }
 
@@ -525,6 +543,8 @@ class _FingerDrag extends Drag {
   // used to compete with reorder, especially while a tall item was removed.
   void _scrollAtFinger(Duration stamp) {
     _frame = null;
+    if (!_active || !_scrollable.mounted) return;
+    _flushMotion();
     if (!_active || !_scrollable.mounted) return;
     final box = _scrollable.context.findRenderObject();
     if (box is! RenderBox ||
@@ -590,6 +610,7 @@ class _FingerDrag extends Drag {
   @override
   void end(DragEndDetails details) {
     if (!_active) return;
+    _flushMotion();
     _stop();
     _delegate.end(details);
   }

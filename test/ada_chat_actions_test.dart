@@ -11,6 +11,7 @@ import 'package:agysha/widgets/ai_guide.dart';
 import 'package:agysha/widgets/tilt_surface.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:agysha/widgets/press_scale.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -112,10 +113,14 @@ void main() {
             find.descendant(of: body, matching: find.byKey(ValueKey(key))),
           )
           .transform;
-      final label = find.descendant(of: body, matching: find.byType(SelectionArea));
+      expect(find.descendant(of: body, matching: find.byType(SelectionArea)), findsNothing);
+      expect(tester.widget<PressScale>(body).pressOverlay, isNull);
+      final label = find.descendant(of: body, matching: find.byWidgetPredicate(
+        (w) => w is TiltLabel && w.highQualityInk,
+      ));
       final atRest = tester.getRect(label);
       final paragraphSize = tester.getSize(label);
-      final ink = find.descendant(of: label, matching: find.byType(TiltLabel)).first;
+      final ink = label;
       final cached = TiltLabel.debugInk(tester.renderObject(ink));
       expect(cached, isNotNull);
       final gesture = await tester.startGesture(
@@ -144,7 +149,7 @@ void main() {
     }
     await tester.longPress(find.byKey(const ValueKey('ada_body_3')));
     await frames(4);
-    expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
+    expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
     await tester.tapAt(const Offset(15, 350));
     await frames(5);
     await tester.tap(regen);

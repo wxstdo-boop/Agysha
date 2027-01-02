@@ -72,9 +72,41 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  // The initial route only needs its visible page. Warm distant sections
+  // after the splash fade, in separate frames, keeping the full swipe cache.
+  final _warmPages = ValueNotifier<double>(0);
+  bool _warmScheduled = false;
+
+  void _warmNextPage() {
+    if (!mounted || _warmPages.value >= 4) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!_pageController.hasClients ||
+          !_pageController.position.isScrollingNotifier.value) {
+        _warmPages.value = _warmPages.value + 1;
+      }
+      _warmNextPage();
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_warmScheduled) {
+      _warmScheduled = true;
+      final entrance = ModalRoute.of(context)?.animation;
+      if (entrance == null || entrance.isCompleted) {
+        _warmPages.value = 4;
+      } else {
+        void warm(AnimationStatus status) {
+          if (status != AnimationStatus.completed) return;
+          entrance.removeStatusListener(warm);
+          _warmNextPage();
+        }
+        entrance.addStatusListener(warm);
+      }
+    }
     _reduceDockMotion =
         MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context);
@@ -343,6 +375,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   void dispose() {
+    _warmPages.dispose();
     _tapWatchdog?.cancel();
     _rcLeaveTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
@@ -1043,30 +1076,19 @@ class _HomeScreenState extends State<HomeScreen>
                     }
                     return false;
                   },
-                  child: PageView(
-                    controller: _pageController,
-                    onPageChanged: _onPageChanged,
-                    // Соседние разделы строятся/раскладываются ЗАРАНЕЕ (до
-                    // появления на экране), а не в момент свайпа. Без этого
-                    // быстрый свайп «первый → последний» каждый раз рендерил
-                    // новую страницу на лету — отсюда подлагивания.
-                    allowImplicitScrolling: true,
-                    // Кэш на ВСЕ разделы, а не на соседа. С одним вьюпортом
-                    // (дефолт при allowImplicitScrolling) раздел, до которого
-                    // два шага, строился ПЕРВЫЙ раз посреди доводки — замер:
-                    // 148 мс на кадре тапа «Будильники → Задачи» при 0.2 мс
-                    // в остальных кадрах. Владелец слышал это как «жёсткий
-                    // подлаг в конце доводки экранов». Теперь все четыре
-                    // экрана строятся на старте (за сплэшем), а переход —
-                    // только движение готовых слоёв.
-                    scrollCacheExtent: const ScrollCacheExtent.viewport(4.0),
-                    // Дальний переход «первый → последний» поэтому идёт
-                    // по уже готовым страницам.
-                    pageSnapping: false,
-                    physics: const SectionPagePhysics(
-                      parent: AlwaysScrollableScrollPhysics(),
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _warmPages,
+                    builder: (_, extent, _) => PageView(
+                      controller: _pageController,
+                      onPageChanged: _onPageChanged,
+                      allowImplicitScrolling: extent > 0,
+                      scrollCacheExtent: ScrollCacheExtent.viewport(extent),
+                      pageSnapping: false,
+                      physics: const SectionPagePhysics(
+                        parent: AlwaysScrollableScrollPhysics(),
+                      ),
+                      children: screens,
                     ),
-                    children: screens,
                   ),
                 ),
               ),

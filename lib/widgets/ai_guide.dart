@@ -7,7 +7,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb, compute;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart' show OverflowBoxFit, RenderParagraph;
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 import '../utils/steady_scroll_physics.dart';
 import 'package:flutter/scheduler.dart';

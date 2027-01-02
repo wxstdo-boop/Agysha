@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:agysha/widgets/press_scale.dart';
 import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/widgets/due_date_picker.dart';
 
@@ -79,6 +80,15 @@ void main() {
       find.widgetWithText(FilledButton, 'Готово'),
       find.byIcon(Icons.close_rounded),
     ];
+    for (final action in actions.take(2)) {
+      final button = tester.widget<ButtonStyleButton>(action);
+      expect(button.style!.overlayColor!.resolve({WidgetState.pressed}),
+          Colors.transparent);
+      final press = tester.widget<PressScale>(
+        find.ancestor(of: action, matching: find.byType(PressScale)).first,
+      );
+      expect(press.pressOverlay, isNotNull);
+    }
     for (final action in actions) {
       final pose = find.ancestor(
         of: action,

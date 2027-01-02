@@ -1098,7 +1098,7 @@ extension _ProfileCards on _ProfileScreenState {
         ? Duration.zero
         : _ProfileScreenState._trackCollapse;
     return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: visible ? 1.0 : 0.0),
+      tween: Tween<double>(end: visible ? 1.0 : 0.0),
       duration: dur,
       curve: Curves.easeInOutSine,
       builder: (context, v, child) => ClipRect(

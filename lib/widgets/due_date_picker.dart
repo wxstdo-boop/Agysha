@@ -255,6 +255,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                 _DueDateAction(
                   child: TextButton(
                     style: TextButton.styleFrom(
+                      overlayColor: Colors.transparent,
                       splashFactory: NoSplash.splashFactory,
                     ),
                     onPressed: () => Navigator.pop(context),
@@ -548,9 +549,14 @@ class _DueDateAction extends StatelessWidget {
       curve: Curves.easeInOutCubic,
       duration: const Duration(milliseconds: 475),
       releaseDuration: const Duration(milliseconds: 560),
-      pressTint: filled ? null : Theme.of(context).colorScheme.primary,
-      pressTintRadius: radius,
-      pressTintStrength: .10,
+      smoothPressOverlay: true,
+      pressOverlay: pressTintOverlay(
+        radius,
+        color: filled
+            ? Theme.of(context).colorScheme.onPrimary
+            : Theme.of(context).colorScheme.primary,
+        strength: filled ? .16 : .10,
+      ),
       child: child,
     );
   }

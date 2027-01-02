@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -730,98 +731,96 @@ class _IconBlockPainter extends CustomPainter {
     required this.onSelect,
   }) : super(repaint: pressedLocal);
 
-  // The atlas geometry is shared by every full block. Keep it across
-  // presses so a cancelled drag does not allocate two transforms per icon.
-  late final _tileRects = List.generate(count, _tileRect);
-  late final _tiles = [
-    for (final r in _tileRects) ui.RSTransform(r.width / 68, 0, r.left, r.top),
-  ];
-  late final _glyphs = [
-    for (final r in _tileRects)
-      ui.RSTransform(1 / 3, 0, r.center.dx - 12, r.center.dy - 12),
-  ];
-  late final _sources = List.generate(count, (i) => _atlasCell(first + i));
+  // Prepack backgrounds and glyphs into one native batch per block. A
+  // cancelled press changes only the alpha of that tile's sprites.
+  late final _batch = _pack();
+  int? _hidden;
+  final _paint = Paint()..filterQuality = FilterQuality.low;
+
+  (Float32List, Float32List, Int32List, List<int>) _pack() {
+    final starts = <int>[];
+    final length = count * 2 + (icons.skip(first).take(count).where(
+      (icon) => icon.codePoint == selectedCodePoint,
+    ).length);
+    final transforms = Float32List(length * 4);
+    final sources = Float32List(length * 4);
+    final colors = Int32List(length);
+    var n = 0;
+    void sprite(Rect source, double scale, Offset origin, Color color) {
+      final k = n * 4;
+      transforms[k] = scale;
+      transforms[k + 2] = origin.dx;
+      transforms[k + 3] = origin.dy;
+      sources[k] = source.left;
+      sources[k + 1] = source.top;
+      sources[k + 2] = source.right;
+      sources[k + 3] = source.bottom;
+      colors[n++] = color.toARGB32();
+    }
+    for (var i = 0; i < count; i++) {
+      starts.add(n);
+      final r = _tileRect(i);
+      final selected = icons[first + i].codePoint == selectedCodePoint;
+      if (selected) sprite(_atlasTile, r.width / 68, r.topLeft, selectedBorder);
+      final tile = selected ? r.deflate(2) : r;
+      sprite(_atlasTile, tile.width / 68, tile.topLeft,
+          selected ? selectedFill : normalFill);
+      sprite(_atlasCell(first + i), 1 / 3, r.center - const Offset(12, 12),
+          selected ? selectedBorder : normalIcon);
+    }
+    starts.add(n);
+    return (transforms, sources, colors, starts);
+  }
+
+  late final _colors = Int32List.fromList(_batch.$3);
 
   @override
   void paint(Canvas canvas, Size size) {
     final pressed = pressedLocal?.value;
-    final fill = Paint()..style = PaintingStyle.fill;
+    final image = atlas;
+    if (image != null) {
+      final (transforms, sources, colors, starts) = _batch;
+      if (_hidden != pressed) {
+        if (_hidden != null) _colors.setAll(0, colors);
+        if (pressed != null) {
+          _colors.fillRange(starts[pressed], starts[pressed + 1], 0);
+        }
+        _hidden = pressed;
+      }
+      canvas.drawRawAtlas(image, transforms, sources, _colors,
+          BlendMode.modulate, null, _paint);
+      return;
+    }
+    final fill = Paint();
     final border = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
-    final image = atlas;
-    final tileTransforms = <ui.RSTransform>[];
-    final tileColors = <Color>[];
-    final transforms = <ui.RSTransform>[];
-    final sources = <Rect>[];
-    final colors = <Color>[];
     for (var i = 0; i < count; i++) {
       if (i == pressed) continue;
-      final rect = _tileRects[i];
+      final rect = _tileRect(i);
       final icon = icons[first + i];
       final selected = icon.codePoint == selectedCodePoint;
       final ink = selected ? selectedBorder : normalIcon;
-      if (image != null) {
-        // Batch tile outlines and fills, then the glyphs. No per-block
-        // offscreen textures, clip paths or synchronous GPU snapshots.
-        void addTile(double inset, Color color) {
-          final scale = (rect.width - inset * 2) / 68;
-          tileTransforms.add(
-            inset == 0
-                ? _tiles[i]
-                : ui.RSTransform(scale, 0, rect.left + inset, rect.top + inset),
-          );
-          tileColors.add(color);
-        }
-
-        if (selected) addTile(0, selectedBorder);
-        addTile(selected ? 2 : 0, selected ? selectedFill : normalFill);
-        transforms.add(_glyphs[i]);
-        sources.add(_sources[i]);
-        colors.add(ink);
-      } else {
-        fill.color = selected ? selectedFill : normalFill;
+      fill.color = selected ? selectedFill : normalFill;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, const Radius.circular(_tileRadius)),
+        fill,
+      );
+      if (selected) {
+        border.color = selectedBorder;
         canvas.drawRRect(
-          RRect.fromRectAndRadius(rect, const Radius.circular(_tileRadius)),
-          fill,
-        );
-        if (selected) {
-          border.color = selectedBorder;
-          canvas.drawRRect(
-            RRect.fromRectAndRadius(
-              rect.deflate(1),
-              const Radius.circular(_tileRadius - 1),
-            ),
-            border,
-          );
-        }
-        if (!fallback) continue;
-        final glyph = _IconGlyph.of(icon, ink);
-        glyph.paint(
-          canvas,
-          rect.center - Offset(glyph.width / 2, glyph.height / 2),
+          RRect.fromRectAndRadius(
+            rect.deflate(1),
+            const Radius.circular(_tileRadius - 1),
+          ),
+          border,
         );
       }
-    }
-    if (image != null) {
-      final paint = Paint()..filterQuality = FilterQuality.low;
-      canvas.drawAtlas(
-        image,
-        tileTransforms,
-        List.filled(tileColors.length, _atlasTile),
-        tileColors,
-        BlendMode.modulate,
-        null,
-        paint,
-      );
-      canvas.drawAtlas(
-        image,
-        transforms,
-        sources,
-        colors,
-        BlendMode.modulate,
-        null,
-        paint,
+      if (!fallback) continue;
+      final glyph = _IconGlyph.of(icon, ink);
+      glyph.paint(
+        canvas,
+        rect.center - Offset(glyph.width / 2, glyph.height / 2),
       );
     }
   }

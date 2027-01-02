@@ -94,11 +94,13 @@ void main() {
     final svc = ProfileService();
     await tester.runAsync(() => svc.clearTracks());
     await pumpProfile(tester);
-    await tester.pump(const Duration(milliseconds: 800));
     final hint = find.byKey(const ValueKey('music_empty'));
     double hintHeight() => tester.getSize(find.ancestor(
         of: hint, matching: find.byType(ClipRect)).first).height;
+    final entranceHeight = hintHeight();
+    await tester.pump(const Duration(milliseconds: 800));
     final initial = hintHeight();
+    expect(initial, entranceHeight);
     expect(initial, greaterThan(0));
     await tester.runAsync(() => svc.addTrack(path: '/tmp/first.wav', title: 'Волна'));
     await tester.pump();

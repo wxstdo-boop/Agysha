@@ -1,118 +1,5 @@
 part of 'ai_guide.dart';
 
-class _BubbleHandles extends BeautifulSelectionControls
-    with TextSelectionHandleControls {}
-
-// SelectionArea keeps native endpoints, handles and copying. Paint the
-// highlight from the actual paragraph boxes so markdown and wraps line up.
-class _MessageSelection extends StatefulWidget {
-  const _MessageSelection({required this.span});
-  final InlineSpan span;
-  @override
-  State<_MessageSelection> createState() => _MessageSelectionState();
-}
-
-class _MessageSelectionState extends State<_MessageSelection> {
-  final notifier = SelectionListenerNotifier();
-  final paragraph = GlobalKey();
-
-  @override
-  void dispose() {
-    notifier.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => SelectionListener(
-    selectionNotifier: notifier,
-    child: DefaultSelectionStyle.merge(
-      selectionColor: Colors.transparent,
-      child: CustomPaint(
-        painter: _SelectionInk(
-          notifier,
-          paragraph,
-          Theme.of(context).colorScheme.primary.withValues(alpha: .24),
-        ),
-        child: Builder(builder: (ctx) => TiltLabel(
-          key: paragraph,
-          stable: true,
-          selectionActive: () => notifier.registered && notifier.selection.range != null,
-          child: RichText(
-            textScaler: MediaQuery.textScalerOf(ctx),
-            selectionRegistrar: SelectionContainer.maybeOf(ctx),
-            selectionColor: Colors.transparent,
-            text: TextSpan(style: DefaultTextStyle.of(ctx).style, children: [widget.span]),
-          ),
-        )),
-      ),
-    ),
-  );
-}
-
-class _SelectionInk extends CustomPainter {
-  _SelectionInk(this.notifier, this.paragraph, this.ink)
-    : super(repaint: notifier);
-  final SelectionListenerNotifier notifier;
-  final GlobalKey paragraph;
-  final Color ink;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (!notifier.registered) return;
-    final range = notifier.selection.range;
-    if (range == null) return;
-    RenderParagraph? found;
-    void locate(RenderObject node) {
-      if (node is RenderParagraph) {
-        found = node;
-      } else if (found == null) {
-        node.visitChildren(locate);
-      }
-    }
-
-    final root = paragraph.currentContext?.findRenderObject();
-    if (root == null) return;
-    locate(root);
-    final text = found;
-    if (text == null || !text.hasSize) return;
-    final boxes = text.getBoxesForSelection(
-      TextSelection(
-        baseOffset: range.startOffset,
-        extentOffset: range.endOffset,
-      ),
-    );
-    final paint = Paint()..color = ink;
-    Rect? line;
-    void flush() {
-      if (line != null) {
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(line, const Radius.circular(6)),
-          paint,
-        );
-      }
-    }
-
-    for (final box in boxes) {
-      final rect = box.toRect();
-      if (rect.isEmpty) continue;
-      if (line != null &&
-          (line.center.dy - rect.center.dy).abs() < rect.height * .45 &&
-          rect.left <= line.right + 1 &&
-          rect.right >= line.left - 1) {
-        line = line.expandToInclude(rect);
-      } else {
-        flush();
-        line = rect;
-      }
-    }
-    flush();
-  }
-
-  @override
-  bool shouldRepaint(_SelectionInk old) =>
-      ink != old.ink || notifier != old.notifier;
-}
-
 class _EmptyChatPlaceholder extends StatelessWidget {
   const _EmptyChatPlaceholder();
 
@@ -234,9 +121,6 @@ class _MessageBubble extends StatelessWidget {
                   key: ValueKey('ada_body_${message.ts}'),
                   scrollAxis: Axis.vertical,
                   liquidCard: true,
-                  overlayDuration: const Duration(milliseconds: 830),
-                  smoothPressOverlay: true,
-                  pressOverlay: pressTintOverlay(BorderRadius.circular(15), strength: .09),
                   matchTiltTiming: true,
                   pressedScale: message.text.length > 480 ? .988 : .967,
                   minTapProgress: .58,
@@ -332,60 +216,26 @@ class _MessageBubble extends StatelessWidget {
                           ),
                         ],
                         Flexible(
-                          child: _isReward
-                              ? SelectionContainer.disabled(
-                                  child: TiltLabel(
-                                    stable: true,
-                                    child: Text.rich(
-                                      parseMarkdownSpans(
-                                        message.displayText,
-                                        const TextStyle(
-                                          color: Color(0xFF7A4B00),
-                                          fontSize: 19.5,
-                                          height: 1.35,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                )
-                              : SelectionArea(
-                                  selectionControls: _BubbleHandles(),
-                                  magnifierConfiguration:
-                                      TextMagnifierConfiguration.disabled,
-                                  contextMenuBuilder: (context, region) =>
-                                      SmoothSelectionMenu(
-                                        anchors: region.contextMenuAnchors,
-                                        buttonItems: region
-                                            .contextMenuButtonItems
-                                            .where(
-                                              (item) =>
-                                                  item.type ==
-                                                  ContextMenuButtonType.copy,
-                                            )
-                                            .toList(),
-                                      ),
-                                  // A selectable paragraph can be sampled at rest. The
-                                  // editable layer in SelectableText bypassed TiltLabel.
-                                  child: _MessageSelection(
-                                      span: parseMarkdownSpans(
-                                          message.displayText,
-                                          TextStyle(
-                                            color: isUser
-                                                ? cs.onPrimaryContainer
-                                                      .withValues(alpha: .85)
-                                                : cs.onSurface.withValues(
-                                                    alpha: .82,
-                                                  ),
-                                            // ВСЕ сообщения (и ответы, и мои) крупные;
-                                            // markdown-разметка при этом не растёт — bold/
-                                            // italic имеют тот же fontSize, что обычный
-                                            // текст (см. parseMarkdownSpans).
-                                            fontSize: 19.5,
-                                            height: 1.35,
-                                          ),
-                                        ),
+                          child: SelectionContainer.disabled(
+                            child: TiltLabel(
+                              stable: true,
+                              highQualityInk: !_isReward,
+                              child: Text.rich(
+                                parseMarkdownSpans(
+                                  message.displayText,
+                                  TextStyle(
+                                    color: _isReward
+                                        ? const Color(0xFF7A4B00)
+                                        : isUser
+                                        ? cs.onPrimaryContainer.withValues(alpha: .85)
+                                        : cs.onSurface.withValues(alpha: .82),
+                                    fontSize: 19.5,
+                                    height: 1.35,
                                   ),
                                 ),
+                              ),
+                            ),
+                          ),
                         ),
                       ],
                     ),
