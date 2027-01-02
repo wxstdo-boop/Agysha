@@ -1733,6 +1733,7 @@ class AgyshaAppState extends State<AgyshaApp>
     // The new route has its own watchdog and owns the only valid callback.
     _bootWatchdog?.cancel();
     final epoch = ++_splashEpoch;
+    _armBootWatchdog();
     // Home сейчас будет заменён сплэшем; просьба открыть Аду должна
     // дождаться нового Home, а не открыть лист поверх заставки.
     _homeReady = false;
@@ -2143,7 +2144,6 @@ class AgyshaAppState extends State<AgyshaApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
     _resumeMaintenance?.cancel();
-    _bootWatchdog?.cancel();
     // Уход в фон (погас экран / приложение свёрнуто): запоминаем, что при
     // возврате нужен PIN. Это закрывает обход блокировки «включил телефон —
     // приложение уже открыто без PIN». Исключения: системный диалог/настройки
@@ -2151,6 +2151,7 @@ class AgyshaAppState extends State<AgyshaApp>
     // открывается без PIN). Если PIN-экран уже на экране — не дублируем.
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
+      _bootWatchdog?.cancel();
       // Сворачивание/закрытие может заморозить процесс в любой момент,
       // поэтому при включённом автосохранении пишем данные сразу, не
       // дожидаясь следующего десятисекундного тика.
@@ -2181,7 +2182,7 @@ class AgyshaAppState extends State<AgyshaApp>
     }
     if (state == AppLifecycleState.resumed) {
       _savedOnHide = false;
-      if (!_homePushed && _splashEpoch == 0) _armBootWatchdog();
+      if (!_homePushed && !_wakeScreenShowing) _armBootWatchdog();
       // Приложение снова на переднем плане.
       // Leave the first frames to the returning route and PIN. A second
       // lifecycle transition cancels this batch before it can touch the UI.

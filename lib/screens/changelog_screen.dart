@@ -242,8 +242,9 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
       // неспешно возвращается. Быстрый щелчок здесь читался бы дёшево.
       pressedScale: 0.975,
       duration: const Duration(milliseconds: 480),
-      releaseDuration: const Duration(milliseconds: 560),
-      curve: Curves.easeOutCubic,
+      releaseDuration: const Duration(milliseconds: 720),
+      curve: Curves.easeInOutSine,
+      releaseCurve: Curves.easeInOutSine,
       child: Card(
         margin: const EdgeInsets.only(bottom: Spacing.md),
         shape: RoundedRectangleBorder(

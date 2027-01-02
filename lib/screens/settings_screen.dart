@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import '../services/haptics.dart';
+import '../services/diary_service.dart';
 import '../services/ada_voice_service.dart';
 import '../services/key_sound.dart';
 import '../services/sounds.dart';

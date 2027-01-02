@@ -420,9 +420,9 @@ class _PressScaleState extends State<PressScale> {
     _tiltFade =
         AnimationController(
           vsync: _vsync,
-          duration: widget.matchTiltTiming ? widget.duration : Duration(milliseconds: widget.softTilt ? 215 : 175),
+          duration: widget.matchTiltTiming || widget.liquidCard ? widget.duration : Duration(milliseconds: widget.softTilt ? 215 : 175),
           reverseDuration:
-              widget.matchTiltTiming || (widget.artworkPerspective && widget.reflection != null)
+              widget.matchTiltTiming || widget.liquidCard || (widget.artworkPerspective && widget.reflection != null)
               ? (widget.releaseDuration ?? widget.duration)
               : Duration(milliseconds: widget.softTilt ? 440 : 350),
         )..addStatusListener((status) {
@@ -1106,7 +1106,7 @@ class _PressScaleState extends State<PressScale> {
           final edge = ((1 - s) * .38 + .043 * v).clamp(0.0, .067);
           // Let displacement carry most of the pull. A large anisotropic
           // scale squeezed paragraphs and strokes along the opposite axis.
-          final pull = (edge + depth * .35) * swell;
+          final pull = (edge + depth * .35) * swell * tiltFade;
           matrix.translateByDouble(currentTilt.dx * pull * 96,
               currentTilt.dy * pull * 72, 0, 1);
           // A centre press sinks first. Pull increases progressively as

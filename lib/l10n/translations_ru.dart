@@ -822,7 +822,7 @@ const Map<String, String> _ru = {
   'autoSaveDesc': 'Сохранять данные каждую секунду',
   'autoSaveDone': 'Данные сохранены · автосохранение включено',
   'autoExport': 'Автоэкспорт',
-  'autoExportHourly': 'Сохранять бэкап в Загрузки/Agysha каждый час',
+  'autoExportHourly': 'Каждый час в Загрузки/Agysha. Включает дневник. Файл без шифрования.',
   'autoExportDone': 'Бэкап сохранён в Загрузки/Agysha',
   'autoExportFailed': 'Не удалось сохранить бэкап',
   'clearCache': 'Очистить кэш',

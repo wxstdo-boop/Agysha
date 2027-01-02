@@ -829,8 +829,7 @@ const Map<String, String> _fr = {
   'autoSaveDesc': 'Enregistrer les données chaque seconde',
   'autoSaveDone': 'Données enregistrées · sauvegarde auto activée',
   'autoExport': 'Export auto',
-  'autoExportHourly':
-      'Enregistrer une sauvegarde dans Téléchargements/Agysha chaque heure',
+  'autoExportHourly': 'Chaque heure dans Téléchargements/Agysha. Journal inclus. Fichier non chiffré.',
   'autoExportDone': 'Sauvegarde enregistrée dans Téléchargements/Agysha',
   'autoExportFailed': "Échec de l'enregistrement de la sauvegarde",
   'clearCache': 'Vider le cache',

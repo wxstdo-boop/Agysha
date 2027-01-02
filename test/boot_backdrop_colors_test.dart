@@ -166,10 +166,11 @@ void main() {
     expect(reveal, isNot(contains('setBackgroundDrawable')));
     expect(reveal, contains('if (renderer.isDisplayingFlutterUi) return'));
     expect(reveal, isNot(contains('view.alpha =')));
+    expect(reveal, contains('android.os.SystemClock.uptimeMillis() >= deadline'));
     expect(reveal, contains('observer.addOnPreDrawListener(gate)'));
     expect(reveal, contains('observer.removeOnPreDrawListener(gate)'));
     expect(reveal, contains('renderer.removeIsDisplayingFlutterUiListener(listener)'));
-    expect(reveal, contains('view.postDelayed(timeout, 100L)'));
+    expect(reveal, contains('speechMain.postDelayed(timeout, 100L)'));
     expect(activity, isNot(contains('darkKeyboardUnderlay')));
     expect(activity, contains('SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT'));
     expect(activity, contains('window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(color))'));

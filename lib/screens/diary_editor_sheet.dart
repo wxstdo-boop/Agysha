@@ -58,24 +58,43 @@ Future<bool> confirmDiaryDelete(BuildContext context) async {
             ),
             title: const Text('Удалить запись?'),
             actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog, false),
-                child: Text(
-                  'Отмена',
-                  style: TextStyle(
-                    color: dark
-                        ? const Color(0xffd5c7ff)
-                        : const Color(0xff64449b),
+              PressScale(
+                pressedScale: .85,
+                softTilt: true,
+                maxTiltAngle: .16,
+                minTapProgress: .5,
+                duration: const Duration(milliseconds: 265),
+                releaseDuration: const Duration(milliseconds: 440),
+                child: TextButton(
+                  onPressed: () => Navigator.pop(dialog, false),
+                  child: TiltLabel(
+                    stable: true,
+                    child: Text(
+                      'Отмена',
+                      style: TextStyle(
+                        color: dark
+                            ? const Color(0xffd5c7ff)
+                            : const Color(0xff64449b),
+                      ),
+                    ),
                   ),
                 ),
               ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xff7050b6),
-                  foregroundColor: Colors.white,
+              PressScale(
+                pressedScale: .85,
+                softTilt: true,
+                maxTiltAngle: .16,
+                minTapProgress: .5,
+                duration: const Duration(milliseconds: 265),
+                releaseDuration: const Duration(milliseconds: 440),
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xff7050b6),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => Navigator.pop(dialog, true),
+                  child: const TiltLabel(stable: true, child: Text('Удалить')),
                 ),
-                onPressed: () => Navigator.pop(dialog, true),
-                child: const Text('Удалить'),
               ),
             ],
           ),
@@ -93,7 +112,7 @@ Future<DiaryEditorResult?> showDiaryEditorSheet(
     context: context,
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: const Color(0x68190738),
+    barrierColor: Colors.transparent,
     transitionDuration: const Duration(milliseconds: 480),
     transitionBuilder: (_, animation, secondary, child) {
       final fade = animation.drive(CurveTween(curve: Curves.easeInOutSine));
@@ -111,10 +130,55 @@ Future<DiaryEditorResult?> showDiaryEditorSheet(
         ),
       );
     },
-    pageBuilder: (_, animation, secondary) => BackPreview(
-      child: _DiaryEditorSheet(initial: initial, kind: initial?.kind ?? kind),
+    pageBuilder: (_, animation, secondary) => _DiaryKeyboardFrame(
+      child: BackPreview(
+        child: _DiaryEditorSheet(initial: initial, kind: initial?.kind ?? kind),
+      ),
     ),
   );
+}
+
+class _DiaryKeyboardFrame extends StatelessWidget {
+  const _DiaryKeyboardFrame({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    final safe = MediaQuery.viewPaddingOf(context);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned.fill(
+          bottom: inset,
+          child: const IgnorePointer(
+            child: ColoredBox(color: Color(0x52190738)),
+          ),
+        ),
+        TweenAnimationBuilder<double>(
+          tween: Tween(end: inset > safe.bottom ? inset : safe.bottom),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 390),
+          curve: Curves.easeOutCubic,
+          builder: (_, lift, form) => Padding(
+            padding: EdgeInsets.fromLTRB(
+              12 + safe.left,
+              safe.top + 18,
+              12 + safe.right,
+              lift + 12,
+            ),
+            child: form,
+          ),
+          child: MediaQuery.removeViewInsets(
+            context: context,
+            removeBottom: true,
+            child: RepaintBoundary(child: child),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _DiaryEditorSheet extends StatefulWidget {
@@ -232,69 +296,86 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
     final cs = Theme.of(context).colorScheme;
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(21),
-      borderSide: BorderSide(
-        color: cs.onSurface.withValues(alpha: .14),
-        width: 1.35,
-      ),
+      borderSide: BorderSide.none,
     );
-    return SmoothTyping(
-      controller: controller,
-      smoothCursor: true,
-      enabled: !body || !_longText,
-      animateHeight: false,
-      glyphLimit: body ? 2400 : null,
-      style: TextStyle(
-        fontSize: body ? 17 : 18,
-        height: 1.4,
-        fontWeight: body ? FontWeight.w500 : FontWeight.w600,
-        color: cs.onSurface.withValues(alpha: .83),
-      ),
-      builder: (style) => SmoothCaret(
-        builder: (ctx, scroll) => TextField(
-          controller: controller,
-          enabled: !tag || _tags.length < DiaryEntry.maxTags,
-          scrollController: scroll,
-          style: style,
-          magnifierConfiguration: TextMagnifierConfiguration.disabled,
-          showCursor: !SmoothTyping.animatedCaret(ctx),
-          selectionControls: SmoothTyping.balls(ctx),
-          contextMenuBuilder: minimalContextMenuBuilder,
-          minLines: body ? 7 : 1,
-          maxLines: body ? 7 : 1,
-          maxLength: limit,
-          buildCounter:
-              (
-                _, {
-                required currentLength,
-                required isFocused,
-                required maxLength,
-              }) => null,
-          onSubmitted: tag ? _addTag : null,
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: TextStyle(color: cs.onSurface.withValues(alpha: .49)),
-            filled: true,
-            fillColor: cs.onSurface.withValues(alpha: .048),
-            enabledBorder: border,
-            focusedBorder: border.copyWith(
-              borderSide: const BorderSide(
-                color: Color(0xA8936BEE),
-                width: 1.8,
+    return Focus(
+      canRequestFocus: false,
+      child: Builder(
+        builder: (ctx) {
+          final active = Focus.of(ctx).hasFocus;
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 425),
+            curve: Curves.easeInOutSine,
+            foregroundDecoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(21),
+              border: Border.all(
+                width: active ? 1.85 : 1.35,
+                color: active
+                    ? const Color(0xA8936BEE)
+                    : cs.onSurface.withValues(alpha: .14),
               ),
             ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 14,
+            child: SmoothTyping(
+              controller: controller,
+              smoothCursor: true,
+              enabled: !body || !_longText,
+              animateHeight: false,
+              glyphLimit: body ? 2400 : null,
+              style: TextStyle(
+                fontSize: body ? 17 : 18,
+                height: 1.4,
+                fontWeight: body ? FontWeight.w500 : FontWeight.w600,
+                color: cs.onSurface.withValues(alpha: .83),
+              ),
+              builder: (style) => SmoothCaret(
+                builder: (ctx, scroll) => TextField(
+                  controller: controller,
+                  enabled: !tag || _tags.length < DiaryEntry.maxTags,
+                  scrollController: scroll,
+                  style: style,
+                  magnifierConfiguration: TextMagnifierConfiguration.disabled,
+                  showCursor: !SmoothTyping.animatedCaret(ctx),
+                  selectionControls: SmoothTyping.balls(ctx),
+                  contextMenuBuilder: minimalContextMenuBuilder,
+                  minLines: body ? 7 : 1,
+                  maxLines: body ? 7 : 1,
+                  maxLength: limit,
+                  buildCounter:
+                      (
+                        _, {
+                        required currentLength,
+                        required isFocused,
+                        required maxLength,
+                      }) => null,
+                  onSubmitted: tag ? _addTag : null,
+                  decoration: InputDecoration(
+                    hintText: hint,
+                    hintStyle: TextStyle(
+                      color: cs.onSurface.withValues(alpha: .49),
+                    ),
+                    filled: true,
+                    fillColor: cs.onSurface.withValues(alpha: .048),
+                    border: border,
+                    enabledBorder: border,
+                    focusedBorder: border,
+                    disabledBorder: border,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    suffixIcon: tag
+                        ? DiaryAction(
+                            icon: Icons.add_rounded,
+                            label: 'Добавить тег',
+                            onTap: () => _addTag(_tagCtrl.text),
+                          )
+                        : null,
+                  ),
+                ),
+              ),
             ),
-            suffixIcon: tag
-                ? DiaryAction(
-                    icon: Icons.add_rounded,
-                    label: 'Добавить тег',
-                    onTap: () => _addTag(_tagCtrl.text),
-                  )
-                : null,
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -304,219 +385,189 @@ class _DiaryEditorSheetState extends State<_DiaryEditorSheet> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final editing = widget.initial != null;
-    return SafeArea(
-      maintainBottomViewPadding: true,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(
-          end:
-              (MediaQuery.viewInsetsOf(context).bottom -
-                      MediaQuery.viewPaddingOf(context).bottom)
-                  .clamp(0.0, double.infinity),
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 590,
+          maxHeight: MediaQuery.sizeOf(context).height * .91,
         ),
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 310),
-        curve: Curves.easeOutCubic,
-        builder: (_, lift, sheet) => Padding(
-          padding: EdgeInsets.fromLTRB(12, 10, 12, 10 + lift),
-          child: sheet,
-        ),
-        child: MediaQuery.removeViewInsets(
-          context: context,
-          removeBottom: true,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: 590,
-                maxHeight: MediaQuery.sizeOf(context).height * .91,
-              ),
-              child: SizedBox(
-                width: double.infinity,
-                child: Material(
-                  elevation: 0,
-                  surfaceTintColor: Colors.transparent,
-                  clipBehavior: Clip.antiAlias,
-                  color: Color.alphaBlend(
-                    const Color(0x245B22BB),
-                    cs.surfaceContainerLow,
-                  ).withValues(alpha: .97),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(31),
-                    side: const BorderSide(
-                      color: Color(0x599F83FF),
-                      width: 1.35,
-                    ),
-                  ),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(17),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TiltLabel(
-                                stable: true,
-                                child: Text(
-                                  editing ? 'Изменить запись' : 'Новая запись',
-                                  style: theme.textTheme.headlineSmall
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w800,
-                                        color: cs.onSurface.withValues(
-                                          alpha: .78,
-                                        ),
-                                      ),
-                                ),
-                              ),
+        child: SizedBox(
+          width: double.infinity,
+          child: Material(
+            elevation: 0,
+            surfaceTintColor: Colors.transparent,
+            clipBehavior: Clip.antiAlias,
+            color: Color.alphaBlend(
+              const Color(0x245B22BB),
+              cs.surfaceContainerLow,
+            ).withValues(alpha: .97),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(31),
+              side: const BorderSide(color: Color(0x599F83FF), width: 1.35),
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(17),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TiltLabel(
+                          stable: true,
+                          child: Text(
+                            editing ? 'Изменить запись' : 'Новая запись',
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: cs.onSurface.withValues(alpha: .78),
                             ),
-                            DiaryAction(
-                              icon: _pinned
-                                  ? Icons.push_pin_rounded
-                                  : Icons.push_pin_outlined,
-                              label: _pinned ? 'Открепить' : 'Закрепить',
-                              onTap: () => setState(() => _pinned = !_pinned),
-                            ),
-                            if (editing)
-                              DiaryAction(
-                                icon: Icons.delete_outline_rounded,
-                                label: 'Удалить запись',
-                                onTap: () async {
-                                  if (await confirmDiaryDelete(context) &&
-                                      context.mounted) {
-                                    Navigator.pop(
-                                      context,
-                                      const DiaryEditorDeleted(),
-                                    );
-                                  }
-                                },
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        DiaryKinds(
-                          value: _kind,
-                          onChanged: (v) => setState(() => _kind = v),
-                        ),
-                        const SizedBox(height: 16),
-                        _field(
-                          _titleCtrl,
-                          'Заголовок',
-                          limit: DiaryEntry.maxTitle,
-                        ),
-                        const SizedBox(height: 12),
-                        _field(
-                          _bodyCtrl,
-                          _kind == DiaryKind.dream
-                              ? 'Что тебе приснилось?'
-                              : 'Что хочется запомнить?',
-                          limit: DiaryEntry.maxBody,
-                          body: true,
-                        ),
-                        const SizedBox(height: 12),
-                        _field(
-                          _tagCtrl,
-                          'Добавить тег',
-                          tag: true,
-                          limit: DiaryEntry.maxTagLength,
-                        ),
-                        AnimatedSize(
-                          duration: const Duration(milliseconds: 380),
-                          curve: Curves.easeInOutSine,
-                          alignment: Alignment.topLeft,
-                          child: Wrap(
-                            spacing: 6,
-                            children: [
-                              for (final tag in _tags)
-                                TweenAnimationBuilder<double>(
-                                  key: ValueKey(tag),
-                                  duration: const Duration(milliseconds: 320),
-                                  curve: Curves.easeInOutSine,
-                                  tween: Tween(
-                                    begin: 0,
-                                    end: _removing.contains(tag) ? 0.0 : 1.0,
-                                  ),
-                                  builder: (_, t, child) => Opacity(
-                                    opacity: t,
-                                    child: Transform.scale(
-                                      scale: .88 + .12 * t,
-                                      child: child,
-                                    ),
-                                  ),
-                                  child: GestureDetector(
-                                    onLongPress: () => _removeTag(tag),
-                                    child: Chip(
-                                      label: Text(
-                                        '#$tag',
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      side: BorderSide.none,
-                                      backgroundColor: const Color(0x269F83FF),
-                                    ),
-                                  ),
-                                ),
-                            ],
                           ),
                         ),
-                        const SizedBox(height: 14),
-                        PressScale(
-                          pressedScale: .94,
-                          enabled: _ready,
-                          child: TweenAnimationBuilder<double>(
-                            duration: const Duration(milliseconds: 375),
-                            curve: Curves.easeInOutSine,
-                            tween: Tween(end: _ready ? 1.0 : 0.0),
-                            builder: (_, t, child) {
-                              final ink = Color.lerp(
-                                cs.onSurface.withValues(alpha: .44),
-                                const Color(0xBDFFFFFF),
-                                t,
-                              )!;
-                              return DecoratedBox(
-                                decoration: BoxDecoration(
-                                  borderRadius: Radii.pillAll,
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      Color.lerp(
-                                        cs.onSurface.withValues(alpha: .07),
-                                        const Color(0xff8254d5),
-                                        t,
-                                      )!,
-                                      Color.lerp(
-                                        cs.onSurface.withValues(alpha: .09),
-                                        const Color(0xff5934b4),
-                                        t,
-                                      )!,
-                                    ],
-                                  ),
-                                ),
-                                child: TextButton(
-                                  style: TextButton.styleFrom(
-                                    minimumSize: const Size(0, 54),
-                                  ),
-                                  onPressed: _ready ? _submit : null,
-                                  child: TiltLabel(
-                                    stable: true,
-                                    child: Text(
-                                      editing
-                                          ? 'Сохранить изменения'
-                                          : 'Сохранить в дневник',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 17,
-                                        color: ink,
-                                      ),
-                                    ),
-                                  ),
-                                ),
+                      ),
+                      DiaryAction(
+                        icon: _pinned
+                            ? Icons.push_pin_rounded
+                            : Icons.push_pin_outlined,
+                        label: _pinned ? 'Открепить' : 'Закрепить',
+                        onTap: () => setState(() => _pinned = !_pinned),
+                      ),
+                      if (editing)
+                        DiaryAction(
+                          icon: Icons.delete_outline_rounded,
+                          label: 'Удалить запись',
+                          onTap: () async {
+                            if (await confirmDiaryDelete(context) &&
+                                context.mounted) {
+                              Navigator.pop(
+                                context,
+                                const DiaryEditorDeleted(),
                               );
-                            },
-                          ),
+                            }
+                          },
                         ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  DiaryKinds(
+                    value: _kind,
+                    onChanged: (v) => setState(() => _kind = v),
+                  ),
+                  const SizedBox(height: 16),
+                  _field(_titleCtrl, 'Заголовок', limit: DiaryEntry.maxTitle),
+                  const SizedBox(height: 12),
+                  _field(
+                    _bodyCtrl,
+                    _kind == DiaryKind.dream
+                        ? 'Что тебе приснилось?'
+                        : 'Что хочется запомнить?',
+                    limit: DiaryEntry.maxBody,
+                    body: true,
+                  ),
+                  const SizedBox(height: 12),
+                  _field(
+                    _tagCtrl,
+                    'Добавить тег',
+                    tag: true,
+                    limit: DiaryEntry.maxTagLength,
+                  ),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 380),
+                    curve: Curves.easeInOutSine,
+                    alignment: Alignment.topLeft,
+                    child: Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final tag in _tags)
+                          TweenAnimationBuilder<double>(
+                            key: ValueKey(tag),
+                            duration: const Duration(milliseconds: 320),
+                            curve: Curves.easeInOutSine,
+                            tween: Tween(
+                              begin: 0,
+                              end: _removing.contains(tag) ? 0.0 : 1.0,
+                            ),
+                            builder: (_, t, child) => Opacity(
+                              opacity: t,
+                              child: Transform.scale(
+                                scale: .88 + .12 * t,
+                                child: child,
+                              ),
+                            ),
+                            child: GestureDetector(
+                              onLongPress: () => _removeTag(tag),
+                              child: Chip(
+                                label: TiltLabel(
+                                  stable: true,
+                                  child: Text(
+                                    '#$tag',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                side: BorderSide.none,
+                                backgroundColor: const Color(0x269F83FF),
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ),
-                ),
+                  const SizedBox(height: 14),
+                  PressScale(
+                    pressedScale: .94,
+                    enabled: _ready,
+                    child: TweenAnimationBuilder<double>(
+                      duration: const Duration(milliseconds: 375),
+                      curve: Curves.easeInOutSine,
+                      tween: Tween(end: _ready ? 1.0 : 0.0),
+                      builder: (_, t, child) {
+                        final ink = Color.lerp(
+                          cs.onSurface.withValues(alpha: .44),
+                          const Color(0xBDFFFFFF),
+                          t,
+                        )!;
+                        return DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: Radii.pillAll,
+                            gradient: LinearGradient(
+                              colors: [
+                                Color.lerp(
+                                  cs.onSurface.withValues(alpha: .07),
+                                  const Color(0xff8254d5),
+                                  t,
+                                )!,
+                                Color.lerp(
+                                  cs.onSurface.withValues(alpha: .09),
+                                  const Color(0xff5934b4),
+                                  t,
+                                )!,
+                              ],
+                            ),
+                          ),
+                          child: TextButton(
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 54),
+                            ),
+                            onPressed: _ready ? _submit : null,
+                            child: TiltLabel(
+                              stable: true,
+                              child: Text(
+                                editing
+                                    ? 'Сохранить изменения'
+                                    : 'Сохранить в дневник',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 17,
+                                  color: ink,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -616,13 +667,15 @@ class DiaryKinds extends StatelessWidget {
                       button: true,
                       selected: value == k,
                       child: PressScale(
-                        pressedScale: .947,
+                        pressedScale: .954,
+                        matchTiltTiming: true,
+                        completeTapTilt: true,
                         minTapProgress: .58,
                         smoothPressOverlay: true,
                         curve: Curves.easeInOutSine,
                         releaseCurve: Curves.easeInOutSine,
-                        duration: const Duration(milliseconds: 355),
-                        releaseDuration: const Duration(milliseconds: 565),
+                        duration: const Duration(milliseconds: 490),
+                        releaseDuration: const Duration(milliseconds: 715),
                         pressOverlay: pressTintOverlay(
                           Radii.pillAll,
                           strength: .11,

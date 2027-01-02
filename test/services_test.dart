@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:agysha/main.dart' show buildBackupPayload;
 import 'package:agysha/models/alarm.dart';
+import 'package:agysha/models/diary_entry.dart';
+import 'package:agysha/services/diary_service.dart';
 import 'package:agysha/models/habit.dart';
 import 'package:agysha/models/reality_check.dart';
 import 'package:agysha/models/task.dart';
@@ -668,6 +670,31 @@ void main() {
   });
 
   group('Backup payload', () {
+    test('diary round trip preserves pins, dreams, local edits and unrelated entries', () async {
+      final diary = DiaryService();
+      await diary.resetAll();
+      await diary.load();
+      diary.selectKind(DiaryKind.dream);
+      final original = await diary.addEntry(
+        kind: DiaryKind.dream, title: 'Сон', body: 'Луна 🌕',
+        mood: DiaryMood.calm, tags: ['ночь'], pinned: true,
+      );
+      final payload = await buildBackupPayload();
+      expect(payload['diary_selected_kind'], 'dream');
+      final raw = payload['diary_data'] as String;
+      await diary.resetAll();
+      await diary.load();
+      await diary.addEntry(title: 'День', body: 'Текст', mood: DiaryMood.calm);
+      await diary.mergeBackup(raw);
+      expect(diary.entries.first.toJson(), original.toJson());
+      await diary.updateEntry(diary.entries.first.copyWith(title:'Изменено'));
+      await diary.mergeBackup(raw);
+      expect(diary.entries.map((e) => e.title), ['Изменено', 'День']);
+      await expectLater(diary.mergeBackup('{"entries":[{}]}'),throwsFormatException);
+      expect(DiaryService.decodeBackup(await JsonFile.read('diary_data')).length,2);
+      await diary.resetAll();
+    });
+
     test('экспорт содержит все разделы данных и настройки', () async {
       await resetHabits();
       await JsonFile.write('nutrition_meals', jsonEncode(<Object>[]));
