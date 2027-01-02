@@ -21,6 +21,20 @@ typedef WalletActivity = ({
   bool finalised,
 });
 
+/// Ориентировочный коридор курса USDT → ₽ для подписи баланса: 95–97 ₽,
+/// расчёт ведём по середине — 96 ₽. Это не биржевая котировка, а понятный
+/// пользователю ориентир рядом с живым курсом.
+const int usdtReferenceRubRateLow = 95;
+const int usdtReferenceRubRate = 96;
+const int usdtReferenceRubRateHigh = 97;
+
+/// Стоимость [microUsdt] в целых рублях по ориентировочному курсу [rate].
+/// [microUsdt] — сумма в микро-USDT (1 USDT = 1 000 000).
+int usdtRubles(BigInt microUsdt, {int rate = usdtReferenceRubRate}) =>
+    ((microUsdt * BigInt.from(rate) + BigInt.from(500000)) ~/
+            BigInt.from(1000000))
+        .toInt();
+
 class TonCenter {
   TonCenter([http.Client? client]) : _client = client ?? http.Client();
   final http.Client _client;

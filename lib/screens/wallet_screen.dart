@@ -28,6 +28,7 @@ import '../widgets/wallet_card.dart';
 import '../widgets/wallet_version_switch.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
+import '../widgets/usdt_rub_estimate.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
 
 class WalletScreen extends StatefulWidget {
@@ -692,16 +693,6 @@ class _WalletScreenState extends State<WalletScreen>
     // account warnings visible without adding controls to the card.
     final warning = _owner == null ? _balanceError : null;
     final amount = _usdt;
-    final rate = _rate;
-    final cents = amount == null
-        ? null
-        : amount == BigInt.zero
-        ? BigInt.zero
-        : rate == null
-        ? null
-        : (amount * BigInt.from(rate) + BigInt.from(500000)) ~/
-              BigInt.from(1000000);
-    final rubles = cents != null && cents.isValidInt ? cents.toInt() : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -772,71 +763,11 @@ class _WalletScreenState extends State<WalletScreen>
             fontFeatures: const [FontFeature.tabularFigures()],
             fontWeight: FontWeight.w700,
           ),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _accountContent(AnimatedSize(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 760),
-                  curve: Curves.easeInOutSine,
-                  alignment: Alignment.centerLeft,
-                  child: KeyedSubtree(
-                    key: ValueKey(_owner),
-                    child: AnimatedSwitcher(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 660),
-                    switchInCurve: const Interval(
-                      .26,
-                      1,
-                      curve: Curves.easeInOutSine,
-                    ),
-                    switchOutCurve: const Interval(
-                      .45,
-                      1,
-                      curve: Curves.easeInOutSine,
-                    ),
-                    layoutBuilder: (current, old) => Stack(
-                      alignment: Alignment.centerLeft,
-                      children: [
-                        if (old.isNotEmpty)
-                          Positioned(
-                            left: 0,
-                            child: ExcludeSemantics(child: old.last),
-                          ),
-                        ?current,
-                      ],
-                    ),
-                    child: rubles == null
-                        ? const TiltLabel(
-                            key: ValueKey('missing_rubles'),
-                            stable: true,
-                            child: Text('—'),
-                          )
-                        : TweenAnimationBuilder<int>(
-                            key: ValueKey(_owner),
-                            tween: IntTween(begin: rubles, end: rubles),
-                            duration: Duration(
-                              milliseconds:
-                                  MediaQuery.disableAnimationsOf(context)
-                                  ? 0
-                                  : 880,
-                            ),
-                            curve: Curves.easeInOutSine,
-                            builder: (_, value, _) => Text(
-                              '≈ ${_formatRub(value).replaceFirst(" ₽", "")}',
-                              key: const ValueKey('rub_equivalent'),
-                            ),
-                          ),
-                  ),
-                ))),
-                const TiltLabel(stable: true, child: Text(' / 50 000 ₽')),
-              ],
-            ),
-          ),
+          child: _accountContent(UsdtRubEstimate(
+            amount: amount,
+            rate: _rate,
+            owner: _owner,
+          )),
         )),
         _accountField('deals', _owner == null
             ? const SizedBox(height: 48)
