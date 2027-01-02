@@ -114,7 +114,10 @@ void main() {
           )
           .transform;
       expect(find.descendant(of: body, matching: find.byType(SelectionArea)), findsNothing);
-      expect(tester.widget<PressScale>(body).pressOverlay, isNull);
+      final bubble = tester.widget<PressScale>(body);
+      expect(bubble.pressOverlay, isNotNull);
+      expect(bubble.smoothPressOverlay, isTrue);
+      expect(bubble.overlayDuration!.inMilliseconds, greaterThanOrEqualTo(800));
       final label = find.descendant(of: body, matching: find.byWidgetPredicate(
         (w) => w is TiltLabel && w.highQualityInk,
       ));

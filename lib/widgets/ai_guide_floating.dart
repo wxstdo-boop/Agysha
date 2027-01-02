@@ -1025,6 +1025,18 @@ class _MiniBubble extends StatelessWidget {
         child: PressScale(
           pressedScale: .957,
           liquidCard: true,
+          overlayDuration: const Duration(milliseconds: 850),
+          smoothPressOverlay: true,
+          pressOverlay: pressTintOverlay(
+            BorderRadius.only(
+              topLeft: Radius.circular(isUser ? 14 : 12),
+              topRight: Radius.circular(isUser ? 12 : 14),
+              bottomLeft: const Radius.circular(14),
+              bottomRight: const Radius.circular(14),
+            ),
+            color: isUser ? cs.onPrimary : cs.onSurface,
+            strength: .085,
+          ),
           duration:const Duration(milliseconds:420),
           releaseDuration:const Duration(milliseconds:630),
           minTapProgress: .4,

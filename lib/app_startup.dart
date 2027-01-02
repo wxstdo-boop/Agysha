@@ -687,43 +687,6 @@ Future<void> _startApp([Stopwatch? bootClock]) async {
 const Color kBootBackdropLight = Color(0xFFFFF8F6); // brand_background
 const Color kBootBackdropDark = Color(0xFF17181C); // window_background
 
-class _DelayedBootIndicator extends StatefulWidget {
-  const _DelayedBootIndicator();
-  @override
-  State<_DelayedBootIndicator> createState() => _DelayedBootIndicatorState();
-}
-
-class _DelayedBootIndicatorState extends State<_DelayedBootIndicator> {
-  Timer? _timer;
-  bool _slow = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer(const Duration(milliseconds: 650), () {
-      if (mounted) setState(() => _slow = true);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => _slow
-      ? const Directionality(
-          textDirection: TextDirection.ltr,
-          child: Center(child: SizedBox.square(
-            dimension: 24,
-            child: CircularProgressIndicator(strokeWidth: 2.5,
-              color: Color(0xffa471a3), strokeCap: StrokeCap.round),
-          )),
-        )
-      : const SizedBox.shrink();
-}
-
 class _BootBackdrop extends StatelessWidget {
   const _BootBackdrop();
 
@@ -746,14 +709,7 @@ class _BootBackdrop extends StatelessWidget {
     final surface = dark ? _dark : _light;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: surfaceSystemBars(brightness, surface),
-      child: Stack(
-        textDirection: TextDirection.ltr,
-        fit: StackFit.expand,
-        children: [
-          ColoredBox(color: surface),
-          const _DelayedBootIndicator(),
-        ],
-      ),
+      child: ColoredBox(color: surface),
     );
   }
 }

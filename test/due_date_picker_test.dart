@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:agysha/widgets/press_scale.dart';
+import 'package:agysha/widgets/agysha_confirm_dialog.dart';
 import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/widgets/due_date_picker.dart';
 
@@ -82,12 +83,22 @@ void main() {
     ];
     for (final action in actions.take(2)) {
       final button = tester.widget<ButtonStyleButton>(action);
-      expect(button.style!.overlayColor!.resolve({WidgetState.pressed}),
-          Colors.transparent);
+      final scheme = Theme.of(tester.element(action)).colorScheme;
+      final expected = button is FilledButton
+          ? dialogConfirmStyle(scheme)
+          : dialogCancelStyle();
+      final style = button.style!;
+      const pressed = {WidgetState.pressed};
+      expect(style.splashFactory, expected.splashFactory);
+      expect(style.overlayColor?.resolve(pressed),
+          expected.overlayColor?.resolve(pressed));
+      expect(style.shape?.resolve(pressed), expected.shape?.resolve(pressed));
+      expect(style.minimumSize?.resolve(pressed), const Size(0, 46));
       final press = tester.widget<PressScale>(
         find.ancestor(of: action, matching: find.byType(PressScale)).first,
       );
-      expect(press.pressOverlay, isNotNull);
+      expect(press.pressOverlay, isNull);
+      expect(press.pressTint, isNull);
     }
     for (final action in actions) {
       final pose = find.ancestor(

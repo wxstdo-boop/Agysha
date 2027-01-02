@@ -79,10 +79,10 @@ class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
           smoothPressOverlay: true,
           reflection: (strength, point) => Center(
             child: SizedBox.square(
-              dimension: 36,
+              dimension: 31,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(15),
+                  borderRadius: BorderRadius.circular(13),
                   gradient: RadialGradient(
                     center: Alignment(point.dx * strength, point.dy * strength),
                     radius: .94,
@@ -97,10 +97,10 @@ class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
           ),
           keySurface: Center(
             child: SizedBox.square(
-              dimension: 36,
+              dimension: 31,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(15),
+                  borderRadius: BorderRadius.circular(13),
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -140,7 +140,7 @@ class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
                   ? Translations.t('musicPause', context, 'Пауза')
                   : Translations.t('musicPlay', context, 'Играть'),
               child: CustomPaint(
-                size: const Size.square(23),
+                size: const Size.square(20),
                 painter: _TransportMark(
                   _play,
                   cs.primary.withValues(alpha: .69),

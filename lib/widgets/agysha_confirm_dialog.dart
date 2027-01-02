@@ -8,6 +8,22 @@ import '../utils/design_tokens.dart';
 import 'press_scale.dart';
 import 'tilt_surface.dart';
 
+// Keep one themed Material ink response for each dialog action.
+ButtonStyle dialogCancelStyle() => TextButton.styleFrom(
+  minimumSize: const Size(0, 46),
+  shape: const StadiumBorder(),
+);
+
+ButtonStyle dialogConfirmStyle(ColorScheme cs, {bool destructive = false}) =>
+    FilledButton.styleFrom(
+      minimumSize: const Size(0, 46),
+      shape: const StadiumBorder(),
+      backgroundColor: destructive
+          ? Color.lerp(BrandColors.red, cs.primary, 0.18)
+          : cs.primary,
+      foregroundColor: destructive ? Colors.white : cs.onPrimary,
+    );
+
 /// Единая «стеклянная» карточка подтверждения — вместо системного
 /// [AlertDialog].
 ///
@@ -175,10 +191,7 @@ class AgyshaConfirmDialog extends StatelessWidget {
                               onPressed:
                                   onCancel ??
                                   () => Navigator.pop(context, false),
-                              style: TextButton.styleFrom(
-                                minimumSize: const Size(0, 46),
-                                shape: const StadiumBorder(),
-                              ),
+                              style: dialogCancelStyle(),
                               child: TiltLabel(
                                 child: Text(
                                   cancelLabel ?? Translations.cancelOf(context),
@@ -197,18 +210,7 @@ class AgyshaConfirmDialog extends StatelessWidget {
                               onPressed:
                                   onConfirm ??
                                   () => Navigator.pop(context, true),
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size(0, 46),
-                                shape: const StadiumBorder(),
-                                backgroundColor: destructive
-                                    ? Color.lerp(
-                                        BrandColors.red,
-                                        cs.primary,
-                                        0.18,
-                                      )
-                                    : cs.primary,
-                                foregroundColor: Colors.white,
-                              ),
+                              style: dialogConfirmStyle(cs, destructive: destructive),
                               child: TiltLabel(
                                 child: Text(
                                   confirmLabel ??

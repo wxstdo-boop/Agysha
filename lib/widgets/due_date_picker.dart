@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/translations.dart';
 import '../services/haptics.dart';
 import '../utils/motion_prefs.dart';
+import 'agysha_confirm_dialog.dart' show dialogCancelStyle, dialogConfirmStyle;
 import 'press_scale.dart';
 import 'tilt_surface.dart';
 
@@ -64,7 +65,14 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
     _month = DateTime(_selected.year, _selected.month, 1);
   }
 
+  void _finish([DateTime? value]) {
+    if (ModalRoute.isCurrentOf(context) != true) return;
+    Haptics.select();
+    Navigator.pop(context, value);
+  }
+
   void _shiftMonth(int delta) {
+    Haptics.select();
     setState(() {
       _month = DateTime(_month.year, _month.month + delta, 1);
     });
@@ -139,7 +147,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                     style: IconButton.styleFrom(
                       splashFactory: NoSplash.splashFactory,
                     ),
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: () => _finish(),
                     icon: Icon(Icons.close_rounded, color: cs.onSurfaceVariant),
                     visualDensity: VisualDensity.compact,
                   ),
@@ -254,11 +262,8 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
               children: [
                 _DueDateAction(
                   child: TextButton(
-                    style: TextButton.styleFrom(
-                      overlayColor: Colors.transparent,
-                      splashFactory: NoSplash.splashFactory,
-                    ),
-                    onPressed: () => Navigator.pop(context),
+                    style: dialogCancelStyle(),
+                    onPressed: () => _finish(),
                     child: TiltLabel(
                       child: Text(Translations.cancelOf(context)),
                     ),
@@ -266,20 +271,9 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                 ),
                 const SizedBox(width: 8),
                 _DueDateAction(
-                  filled: true,
                   child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: cs.primary,
-                      foregroundColor: cs.onPrimary,
-                      splashFactory: NoSplash.splashFactory,
-                      overlayColor: Colors.transparent,
-                      shape: const StadiumBorder(),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 22,
-                        vertical: 12,
-                      ),
-                    ),
-                    onPressed: () => Navigator.pop(context, _selected),
+                    style: dialogConfirmStyle(cs),
+                    onPressed: () => _finish(_selected),
                     child: TiltLabel(
                       child: Text(
                         Translations.t('done', context, 'Готово'),
@@ -534,14 +528,12 @@ Widget _latestMonthLayout(Widget? current, List<Widget> previous) {
 /// A single moving surface for the outline, fill and label. Keep a strong
 /// physical press response while leaving the full button hit area in place.
 class _DueDateAction extends StatelessWidget {
-  const _DueDateAction({required this.child, this.filled = false});
+  const _DueDateAction({required this.child});
 
   final Widget child;
-  final bool filled;
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(999);
     return PressScale(
       pressedScale: .94,
       softTilt: true,
@@ -549,14 +541,6 @@ class _DueDateAction extends StatelessWidget {
       curve: Curves.easeInOutCubic,
       duration: const Duration(milliseconds: 475),
       releaseDuration: const Duration(milliseconds: 560),
-      smoothPressOverlay: true,
-      pressOverlay: pressTintOverlay(
-        radius,
-        color: filled
-            ? Theme.of(context).colorScheme.onPrimary
-            : Theme.of(context).colorScheme.primary,
-        strength: filled ? .16 : .10,
-      ),
       child: child,
     );
   }
