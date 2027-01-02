@@ -69,7 +69,7 @@ dependencies:
   # Сконвертировали форк с compileSdk 36.
   flutter_keyboard_visibility:
     path: third_party/flutter_keyboard_visibility
-  http: ^1.2.0
+  http: ^1.7.0
   html: ^0.15.7
   workmanager: ^0.10.10
   # Обои «IT-шника»: свой кадр из галереи/камеры и видео-обои.
