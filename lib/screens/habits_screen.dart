@@ -13,6 +13,7 @@ import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
 import '../models/habit.dart';
 import '../services/habit_service.dart';
 import '../services/settings_service.dart';
+import '../l10n/locale_provider.dart';
 import '../l10n/translations.dart';
 import '../widgets/swipe_to_delete.dart';
 import '../widgets/blood_speck.dart' show BloodSpeck, BloodSpeckPainter;
@@ -1041,7 +1042,7 @@ class _HabitsScreenState extends State<HabitsScreen>
   /// и мягкая error-тень. Тот же визуальный язык, без «грязной» подложки.
   Widget _cleanRun(BuildContext context, ThemeData theme, Habit habit) {
     final days = habit.record;
-    final lang = Localizations.localeOf(context).languageCode;
+    final lang = LocaleProvider.of(context).languageCode;
     final unit = switch (lang) {
       'en' => days == 1 ? 'day' : 'days',
       'fr' => days == 1 ? 'jour' : 'jours',
@@ -1049,25 +1050,62 @@ class _HabitsScreenState extends State<HabitsScreen>
           : days % 10 == 1 ? 'день'
           : days % 10 >= 2 && days % 10 <= 4 ? 'дня' : 'дней',
     };
-    return Wrap(
-      key: ValueKey((habit.doneToday, days)),
-      spacing: 10,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (habit.doneToday)
-          _erasedBadge(context, theme),
-        if (days > 0)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
-            child: TiltLabel(stable: true, child: Text(
-              "${Translations.t('bestCleanRun', context, 'Лучшая серия')} · $days $unit",
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.onSurface.withValues(alpha: .64),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Flexible(
+            flex: 11,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 460),
+                curve: Curves.easeInOutSine,
+                opacity: habit.doneToday ? 1 : .45,
+                child: Semantics(
+                  checked: habit.doneToday,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _erasedBadge(context, theme),
+                  ),
+                ),
               ),
-            )),
+            ),
           ),
-      ],
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 10,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TiltLabel(stable: true, child: Text(
+                  Translations.t('bestCleanRun', context, 'Лучшая серия'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurface.withValues(alpha: .64),
+                  ),
+                )),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 420),
+                  switchInCurve: Curves.easeInOutSine,
+                  switchOutCurve: Curves.easeInOutSine,
+                  layoutBuilder: (current, old) => Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [...old, ?current],
+                  ),
+                  child: TiltLabel(key: ValueKey(days), stable: true, child: Text(
+                    '$days $unit',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: theme.colorScheme.onSurface.withValues(alpha: .73),
+                    ),
+                  )),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 

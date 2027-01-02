@@ -290,6 +290,15 @@ void main() {
       expect(tester.widget<TextField>(fields.first).maxLength, 100);
       expect(tester.widget<TextField>(fields.at(1)).maxLength, 800000);
       await tester.tap(find.text('Сновидения').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 190));
+      expect(find.text('Что тебе приснилось?'), findsOneWidget);
+      expect(find.text('Что хочется запомнить?'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Что хочется запомнить?'), findsNothing);
+      await tester.tap(find.byTooltip('Курсив'));
+      await tester.pump();
+      expect(tester.widget<TextField>(fields.at(1)).style?.fontStyle, FontStyle.italic);
       await tester.enterText(fields.first, 'Полёт');
       final height = tester.getSize(fields.at(1)).height;
       await tester.enterText(fields.at(1), 'Вижу море\n' * 40);
@@ -308,6 +317,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       expect(service.entries.single.kind, DiaryKind.dream);
       expect(service.entries.single.tags, ['море']);
+      expect(service.entries.single.italic, isTrue);
+      final saved = DiaryEntry.fromJson(service.entries.single.toJson());
+      expect(saved.copyWith(pinned: true).italic, isTrue);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 6));
     });
@@ -324,6 +336,12 @@ void main() {
 
         expect(find.text('Дневник'), findsOneWidget);
         expect(find.text('Страницы пока чисты'), findsOneWidget);
+        final scroll = tester.widget<CustomScrollView>(find.byType(CustomScrollView).first).controller!;
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(find.text('Новый День — Новый Ты🦊'), findsOneWidget);
+        scroll.jumpTo(0);
+        await tester.pumpAndSettle();
 
         await service.addEntry(
           title: 'Утренний фокус',

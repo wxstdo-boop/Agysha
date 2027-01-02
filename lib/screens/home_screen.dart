@@ -1185,9 +1185,9 @@ class _HomeScreenState extends State<HomeScreen>
 /// сбрасывает герцовку. Именно это читается как «приложение само по себе
 /// подлагивает, хотя ничего не делаю».
 ///
-/// Гейт включается только для страницы, которую реально видно: допуск
-/// меньше половины кадра делает соседа по свайпу живым ровно тогда, когда он
-/// выехал на экран, а в покое тикает ровно один раздел. Всё, что завязано на
+/// Короткое касание края показывает сохранённый слой соседа. Декор оживает,
+/// когда достаточно страницы уже видно. В покое тикает один раздел.
+/// Всё, что завязано на
 /// время (анимации, скролл), не ломается — [TickerMode] не останавливает
 /// контроллеры, а только приостанавливает их тиканье.
 class _PageTickerGate extends StatefulWidget {
@@ -1207,7 +1207,8 @@ class _PageTickerGate extends StatefulWidget {
 
 class _PageTickerGateState extends State<_PageTickerGate> {
   Timer? _sleep;
-  bool get _inView => (widget.page.value - widget.index).abs() < .9999;
+  double get _distance => (widget.page.value - widget.index).abs();
+  bool get _inView => _distance < .9999;
   late bool _enabled = _inView;
 
   @override
@@ -1232,7 +1233,9 @@ class _PageTickerGateState extends State<_PageTickerGate> {
     if (_inView) {
       _sleep?.cancel();
       _sleep = null;
-      if (!_enabled) setState(() => _enabled = true);
+      // Avoid invalidating every TickerMode subscriber for a few pixels
+      // of overscroll. Keep active pages alive through spring reversals.
+      if (!_enabled && _distance <= .78) setState(() => _enabled = true);
     } else if (_enabled) {
       // Defer inherited TickerMode notifications past the landing frame.
       _sleep ??= Timer(const Duration(milliseconds: 160), () {

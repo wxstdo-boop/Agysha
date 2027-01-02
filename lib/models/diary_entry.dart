@@ -44,6 +44,7 @@ class DiaryEntry {
     required this.tags,
     required this.pinned,
     this.pinOrder = 0,
+    this.italic = false,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -60,6 +61,7 @@ class DiaryEntry {
   final List<String> tags;
   final bool pinned;
   final int pinOrder;
+  final bool italic;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -84,6 +86,7 @@ class DiaryEntry {
     List<String>? tags,
     bool? pinned,
     int? pinOrder,
+    bool? italic,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -96,6 +99,7 @@ class DiaryEntry {
       tags: tags ?? this.tags,
       pinned: pinned ?? this.pinned,
       pinOrder: pinOrder ?? this.pinOrder,
+      italic: italic ?? this.italic,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -110,6 +114,7 @@ class DiaryEntry {
     'tags': tags,
     'pinned': pinned,
     'pinOrder': pinOrder,
+    if (italic) 'italic': true,
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
   };
@@ -135,6 +140,7 @@ class DiaryEntry {
       mood: DiaryMood.fromName(json['mood'] as String?),
       tags: List<String>.unmodifiable(tags),
       pinned: json['pinned'] == true,
+      italic: json['italic'] == true,
       pinOrder: (json['pinOrder'] as num?)?.toInt() ?? 0,
       createdAt: created,
       updatedAt: updated,

@@ -238,6 +238,7 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
     return PressScale(
       liquidCard: true,
       smoothPressOverlay: true,
+      overlayDuration: const Duration(milliseconds: 880),
       pressOverlay: (context, progress) => Padding(
         padding: const EdgeInsets.only(bottom: Spacing.md),
         child: pressTintOverlay(Radii.lgAll, strength: .085)(context, progress),

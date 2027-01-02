@@ -365,8 +365,9 @@ class _RenderTiltLabel extends RenderProxyBox {
     final ratio = math.min(
       // Dense panels already provide three or more physical samples per
       // logical pixel. Limit oversampling there to bound texture uploads.
-      _pixelRatio! * (!_doubleSample && _pixelRatio! >= 2.5 ? 1.5 : 2),
-      math.sqrt((_faces.any((f) => f.liquid) ? 1350000 : 550000) / (size.width * size.height)),
+      _pixelRatio! * (!_doubleSample && _pixelRatio! >= 2.5
+          ? (size.height > 55 ? 1.0 : 1.35) : 2),
+      math.sqrt((_faces.any((f) => f.liquid) ? 800000 : 550000) / (size.width * size.height)),
     );
     if (ratio < _pixelRatio! ||
         size.width * ratio > 4096 ||

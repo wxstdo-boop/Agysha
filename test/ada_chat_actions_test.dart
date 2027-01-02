@@ -113,6 +113,7 @@ void main() {
           .transform;
       final label = find.descendant(of: body, matching: find.byType(SelectionArea));
       final atRest = tester.getRect(label);
+      final paragraphSize = tester.getSize(label);
       final gesture = await tester.startGesture(
         tester.getRect(body).topLeft + const Offset(14, 11),
       );
@@ -121,13 +122,16 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
       }
       final pressed = tester.getRect(label);
-      expect(pressed.width, closeTo(atRest.width, .0001));
-      expect(pressed.height, closeTo(atRest.height, .0001));
-      expect((pressed.center - atRest.center).distance, inExclusiveRange(.1, 4));
+      // The message now travels on the same face as its background.
+      // No paragraph reflow, independent stretch or displaced selection.
+      expect(tester.getSize(label), paragraphSize);
+      expect(pressed.width, lessThan(atRest.width));
+      expect(pressed.width, greaterThan(atRest.width * .88));
+      expect(pressed, isNot(atRest));
       final pose = matrix('press_scale_transform');
       expect(pose.entry(0, 0), lessThan(.98));
       expect(pose.entry(2, 0).abs(), greaterThan(.001));
-      expect(matrix('key_glass').isIdentity(), isFalse);
+      expect(matrix('key_glass').isIdentity(), isTrue);
       await gesture.cancel();
       await frames(14);
       expect(matrix('press_scale_transform').isIdentity(), isTrue);

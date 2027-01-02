@@ -178,6 +178,7 @@ class PressScale extends StatefulWidget {
   /// curve. Small surfaces such as keyboard caps can then avoid a flash when
   /// a quick tap reverses the compression mid-frame.
   final bool smoothPressOverlay;
+  final Duration? overlayDuration;
 
   /// Reflections follow the damped direction of the tilted surface.
   final Widget Function(double intensity, Offset direction)? reflection;
@@ -244,6 +245,7 @@ class PressScale extends StatefulWidget {
     this.pressOverlay,
     this.reflection,
     this.smoothPressOverlay = false,
+    this.overlayDuration,
     this.maxPressDuration,
     this.repeatGuard = const Duration(milliseconds: 150),
     this.minTapProgress = 0,
@@ -404,17 +406,19 @@ class _PressScaleState extends State<PressScale> {
       // Вход 420 мс, выход 760 мс: фон набегает ещё медленнее и дольше
       // растворяется. 300/560 всё ещё читались как «вспышка под пальцем»,
       // особенно на длинном зажатии карточки.
-      duration: widget.liquidCard ? const Duration(milliseconds: 590) : widget.smoothPressOverlay
+      duration: widget.overlayDuration ?? (widget.liquidCard ? const Duration(milliseconds: 590) : widget.smoothPressOverlay
           ? _pressTime
-          : const Duration(milliseconds: 420),
-      reverseDuration: widget.liquidCard ? const Duration(milliseconds: 810) : widget.smoothPressOverlay
+          : const Duration(milliseconds: 420)),
+      reverseDuration: widget.overlayDuration ?? (widget.liquidCard ? const Duration(milliseconds: 810) : widget.smoothPressOverlay
           ? _releaseTime
-          : const Duration(milliseconds: 760),
+          : const Duration(milliseconds: 760)),
     );
     _tintAnim = CurvedAnimation(
       parent: _tintCtrl,
-      curve: Curves.easeInOutSine,
-      reverseCurve: Curves.easeInOutSine,
+      // Long overlays already ease their own opacity. Composing two
+      // curves makes most of the colour change happen at the midpoint.
+      curve: widget.overlayDuration == null ? Curves.easeInOutSine : Curves.linear,
+      reverseCurve: widget.overlayDuration == null ? Curves.easeInOutSine : Curves.linear,
     );
     _swipeCtrl = AnimationController(
       vsync: _vsync,
@@ -1108,7 +1112,7 @@ class _PressScaleState extends State<PressScale> {
         if (s != 1 || depth != 0) {
           matrix.scaleByDouble(s - depth, s - depth, 1.0, 1.0);
         }
-        if (tiltActive && widget.liquidCard && widget.elasticEdges && surface == null && !widget.tiltDepthOnly &&
+        if (tiltActive && widget.liquidCard && widget.elasticEdges && !fixed && !widget.tiltDepthOnly &&
             !widget.artworkPerspective && s < 1) {
           // Give straight edges a smaller pull than the corners. The
           // spring-filtered contact point keeps the stretch continuous.
