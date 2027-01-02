@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show compute;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/diary_entry.dart';
@@ -145,7 +147,20 @@ class DiaryService extends ChangeNotifier {
     }
   }
 
-  Future<void> load() async {
+  Future<void>? _loading;
+  Future<void> load() {
+    if (_loaded) return Future<void>.value();
+    return _loading ??= _readDiary().whenComplete(() => _loading = null);
+  }
+
+  static List<DiaryEntry> _decodeStored(String raw) {
+    final map = jsonDecode(raw) as Map<String, dynamic>;
+    return (map['entries'] as List)
+        .map((e) => DiaryEntry.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> _readDiary() async {
     if (_memoryOnly) {
       _loaded = true;
       notifyListeners();
@@ -153,10 +168,12 @@ class DiaryService extends ChangeNotifier {
     }
     if (_loaded) return;
     final raw = await JsonFile.read(_key);
-    _snapshot = raw;
     if (raw != null && raw.isNotEmpty) {
-      _fromMap(jsonDecode(raw) as Map<String, dynamic>);
+      _entries = raw.length > 128 * 1024
+          ? await compute(_decodeStored, raw)
+          : _decodeStored(raw);
     }
+    _snapshot = raw;
     _loaded = true;
     notifyListeners();
   }
@@ -204,6 +221,58 @@ class DiaryService extends ChangeNotifier {
   }
 
   Future<void> forceSave() => _save();
+
+  Future<String?> backupData() async {
+    await _saveTail;
+    if (_memoryOnly) return jsonEncode(_toMap());
+    return JsonFile.read(_key);
+  }
+
+  static List<DiaryEntry> decodeBackup(Object? data) {
+    if (data is! String) throw const FormatException('Некорректный дневник');
+    final decoded = jsonDecode(data);
+    if (decoded is! Map || decoded['entries'] is! List) {
+      throw const FormatException('В копии нет списка записей');
+    }
+    final rows = decoded['entries'] as List;
+    if (rows.length > maxEntries) throw StateError('Дневник заполнен');
+    return rows.map((row) {
+      if (row is! Map<String, dynamic> ||
+          row['id'] is! String ||
+          (row['id'] as String).trim().isEmpty ||
+          row['body'] is! String ||
+          row['title'] is! String ||
+          DateTime.tryParse(row['createdAt'].toString()) == null ||
+          DateTime.tryParse(row['updatedAt'].toString()) == null) {
+        throw const FormatException('Повреждённая запись дневника');
+      }
+      return DiaryEntry.fromJson(row);
+    }).toList();
+  }
+
+  Future<void> mergeBackup(String raw) async {
+    final incoming = decodeBackup(raw);
+    if (!_loaded) await load();
+    await _saveTail;
+    final merged = {for (final entry in _entries) entry.id: entry};
+    for (final entry in incoming) {
+      final current = merged[entry.id];
+      if (current == null || entry.updatedAt.isAfter(current.updatedAt)) {
+        merged[entry.id] = entry;
+      }
+    }
+    if (merged.length > maxEntries) throw StateError('Дневник заполнен');
+    final previous = _entries;
+    _entries = merged.values.toList();
+    notifyListeners();
+    try {
+      await _save();
+    } catch (_) {
+      _entries = previous;
+      notifyListeners();
+      rethrow;
+    }
+  }
 
   int _nextPinOrder() =>
       _entries.fold<int>(0, (n, e) => e.pinned ? max(n, e.pinOrder) : n) + 1;
@@ -273,6 +342,7 @@ class DiaryService extends ChangeNotifier {
     final current = _entries[idx];
     _entries[idx] = current.copyWith(
       pinned: !current.pinned,
+      updatedAt: DateTime.now(),
       pinOrder: current.pinned ? 0 : _nextPinOrder(),
     );
     notifyListeners();

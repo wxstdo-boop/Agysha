@@ -117,6 +117,35 @@ void main() {
 
   group('DiaryScreen', () {
     testWidgets(
+      'a trip to an empty tab preserves the previous reading position',
+      (tester) async {
+        final service = DiaryService.inMemory();
+        for (var i = 0; i < 20; i++) {
+          await service.addEntry(
+            title: 'Запись $i',
+            body: 'Строка',
+            mood: DiaryMood.calm,
+          );
+        }
+        await tester.pumpWidget(
+          MaterialApp(home: DiaryScreen(service: service)),
+        );
+        await tester.pumpAndSettle();
+        final list = find.byType(CustomScrollView).first;
+        final scroll = tester.widget<CustomScrollView>(list).controller!;
+        scroll.jumpTo(720);
+        await tester.pumpAndSettle();
+        await tester.drag(list, const Offset(-180, 0));
+        await tester.pumpAndSettle();
+        expect(service.selectedKind, DiaryKind.dream);
+        await tester.drag(list, const Offset(180, 0));
+        await tester.pumpAndSettle();
+        expect(service.selectedKind, DiaryKind.life);
+        expect(scroll.offset, closeTo(720, 1));
+      },
+    );
+
+    testWidgets(
       'long press expands, short swipe stays, both deletes require confirmation',
       (tester) async {
         final service = DiaryService.inMemory();
@@ -220,6 +249,16 @@ void main() {
       final fields = find.byType(TextField);
       expect(fields, findsNWidgets(3));
       expect(tester.testTextInput.isVisible, isFalse);
+      final width = tester.getSize(fields.first).width;
+      addTearDown(tester.view.resetViewInsets);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(tester.getSize(fields.first).width, width);
+      tester.view.resetViewInsets();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(tester.getSize(fields.first).width, width);
       expect(tester.widget<TextField>(fields.first).maxLength, 100);
       expect(tester.widget<TextField>(fields.at(1)).maxLength, 800000);
       await tester.tap(find.text('Сновидения').last);

@@ -231,7 +231,12 @@ class MainActivity : AudioServiceActivity() {
         // Keep the last committed system frame instead of toggling alpha
         // and exposing a blank window. Only wait after a real surface loss.
         val observer = view.viewTreeObserver
-        val gate = android.view.ViewTreeObserver.OnPreDrawListener { false }
+        // The view may detach while its observer is merged into a new tree.
+        // Never depend on that same view to deliver the unblock callback.
+        val deadline = android.os.SystemClock.uptimeMillis() + 100L
+        val gate = android.view.ViewTreeObserver.OnPreDrawListener {
+            renderer.isDisplayingFlutterUi || android.os.SystemClock.uptimeMillis() >= deadline
+        }
         val timeout = Runnable { cancelReveal?.invoke() }
         val listener = object : io.flutter.embedding.engine.renderer.FlutterUiDisplayListener {
             override fun onFlutterUiDisplayed() { cancelReveal?.invoke() }
@@ -239,13 +244,15 @@ class MainActivity : AudioServiceActivity() {
         }
         cancelReveal = {
             cancelReveal = null
-            view.removeCallbacks(timeout)
+            speechMain.removeCallbacks(timeout)
             renderer.removeIsDisplayingFlutterUiListener(listener)
             if (observer.isAlive) observer.removeOnPreDrawListener(gate)
+            val current = view.viewTreeObserver
+            if (current !== observer && current.isAlive) current.removeOnPreDrawListener(gate)
             view.postInvalidateOnAnimation()
         }
         observer.addOnPreDrawListener(gate)
-        view.postDelayed(timeout, 100L)
+        speechMain.postDelayed(timeout, 100L)
         renderer.addIsDisplayingFlutterUiListener(listener)
     }
 

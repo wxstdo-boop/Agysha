@@ -231,7 +231,6 @@ class _MessageBubble extends StatelessWidget {
                   softTilt: true,
                   maxTiltAngle: message.text.length > 480 ? .028 : .075,
                   surfaceStretch: message.text.length > 480 ? .043 : .113,
-                  pressOverlay: pressTintOverlay(BorderRadius.circular(16), strength: .11),
                   curve: Curves.easeInOutSine,
                   duration: const Duration(milliseconds: 365),
                   releaseDuration: const Duration(milliseconds: 515),

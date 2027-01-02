@@ -811,7 +811,7 @@ const Map<String, String> _en = {
   'autoSaveDesc': 'Save data every second',
   'autoSaveDone': 'Data saved · auto-save is on',
   'autoExport': 'Auto-export',
-  'autoExportHourly': 'Save backup to Download/Agysha every hour',
+  'autoExportHourly': 'Hourly to Download/Agysha. Includes the diary. File is not encrypted.',
   'autoExportDone': 'Backup saved to Download/Agysha',
   'autoExportFailed': 'Could not save the backup',
   'clearCache': 'Clear cache',

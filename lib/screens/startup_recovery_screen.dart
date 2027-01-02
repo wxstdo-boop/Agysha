@@ -49,6 +49,7 @@ class _StartupRecoveryScreenState extends State<StartupRecoveryScreen> {
         'app_settings',
         'ai_chat_history',
         'nutrition_meals',
+        'diary_data',
         'app_pin',
       };
       if (!backup.keys.any(dataKeys.contains)) {

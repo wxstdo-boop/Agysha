@@ -36,6 +36,8 @@ class _DiaryScreenState extends State<DiaryScreen>
   String? _inserting;
   int _count = 0;
   final _listKey = GlobalKey();
+  final _positions = <DiaryKind, double>{};
+  final _scroll = ScrollController(keepScrollOffset: false);
   late final _pin = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 510),
@@ -119,7 +121,16 @@ class _DiaryScreenState extends State<DiaryScreen>
     if (!MotionPrefs.shouldReduceMotion) {
       await Future<void>.delayed(const Duration(milliseconds: 155));
     }
-    if (mounted && id == _switchId) setState(() => _visible = kind);
+    if (!mounted || id != _switchId || kind == _visible) return;
+    if (_scroll.hasClients) _positions[_visible] = _scroll.offset;
+    final destination = _positions[kind] ?? _positions[_visible] ?? 0;
+    setState(() => _visible = kind);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || id != _switchId || !_scroll.hasClients) return;
+      final p = _scroll.position;
+      final target = destination.clamp(p.minScrollExtent, p.maxScrollExtent);
+      if ((target - p.pixels).abs() > .5) _scroll.jumpTo(target);
+    });
   }
 
   bool _hasSpace() {
@@ -145,7 +156,17 @@ class _DiaryScreenState extends State<DiaryScreen>
     _count = _diary.totalCount;
     _diary.addListener(_onChanged);
     if (!_diary.isLoaded) {
-      _diary.load();
+      _loadDiary();
+    }
+  }
+
+  bool _readFailed = false;
+  Future<void> _loadDiary() async {
+    if (_readFailed) setState(() => _readFailed = false);
+    try {
+      await _diary.load().timeout(const Duration(seconds: 12));
+    } catch (_) {
+      if (mounted && !_diary.isLoaded) setState(() => _readFailed = true);
     }
   }
 
@@ -163,6 +184,7 @@ class _DiaryScreenState extends State<DiaryScreen>
 
   @override
   void dispose() {
+    _scroll.dispose();
     _drag.dispose();
     _pin.dispose();
     _diary.removeListener(_onChanged);
@@ -189,7 +211,7 @@ class _DiaryScreenState extends State<DiaryScreen>
         showBeautifulSnackBar(
           context,
           message: 'Запись сохранена в дневник',
-          icon: Icons.auto_awesome_rounded,
+          icon: Icons.bookmark_added_rounded,
           iconColor: _violetCore,
         );
       }
@@ -254,6 +276,7 @@ class _DiaryScreenState extends State<DiaryScreen>
     return RouteSurface(
       color: violetSurface,
       child: Scaffold(
+        resizeToAvoidBottomInset: false,
         backgroundColor: violetSurface,
         appBar: AppBar(
           backgroundColor: Colors.transparent,
@@ -306,6 +329,7 @@ class _DiaryScreenState extends State<DiaryScreen>
                       Transform.translate(offset: Offset(t, 0), child: content),
                 ),
                 child: CustomScrollView(
+                  controller: _scroll,
                   physics: const SteadyScrollPhysics(
                     parent: AlwaysScrollableScrollPhysics(),
                   ),
@@ -365,9 +389,16 @@ class _DiaryScreenState extends State<DiaryScreen>
                           96,
                         ),
                         sliver: !_diary.isLoaded
-                            ? const SliverToBoxAdapter(
+                            ? SliverToBoxAdapter(
                                 child: Center(
-                                  child: CircularProgressIndicator(),
+                                  child: _readFailed
+                                      ? TextButton(
+                                          onPressed: _loadDiary,
+                                          child: const Text(
+                                            'Повторить загрузку дневника',
+                                          ),
+                                        )
+                                      : const CircularProgressIndicator(),
                                 ),
                               )
                             : SliverList.builder(
@@ -631,7 +662,7 @@ class _DiaryScreenState extends State<DiaryScreen>
                       width: double.infinity,
                       height: 52,
                       child: FilledButton.icon(
-                        onPressed: _createEntry,
+                        onPressed: _diary.isLoaded ? _createEntry : null,
                         style: FilledButton.styleFrom(
                           backgroundColor: const Color(0xD17A51D8),
                           foregroundColor: const Color(0xDAFFFFFF),
@@ -1010,29 +1041,56 @@ class _DiaryEntryCard extends StatelessWidget {
                     alignment: Alignment.topLeft,
                     duration: const Duration(milliseconds: 510),
                     curve: Curves.easeInOutSine,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        TiltLabel(
-                          stable: true,
-                          child: Text(
-                            entry.displayTitle,
-                            maxLines: expanded ? null : 2,
-                            overflow: expanded
-                                ? TextOverflow.clip
-                                : TextOverflow.ellipsis,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontSize: 22,
-                              height: 1.22,
-                              fontWeight: FontWeight.w800,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 470),
+                      switchInCurve: Curves.easeInOutSine,
+                      switchOutCurve: Curves.easeInOutSine,
+                      transitionBuilder: (child, t) =>
+                          FadeTransition(opacity: t, child: child),
+                      layoutBuilder: (current, old) => Stack(
+                        alignment: Alignment.topLeft,
+                        clipBehavior: Clip.none,
+                        children: [
+                          for (final fading in old)
+                            Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              child: IgnorePointer(
+                                child: ExcludeSemantics(child: fading),
+                              ),
                             ),
-                          ),
-                        ),
-                        if (entry.body.isNotEmpty) ...[
-                          const SizedBox(height: 7),
-                          _EntryText(body: entry.body, expanded: expanded),
+                          ?current,
                         ],
-                      ],
+                      ),
+                      child: SizedBox(
+                        key: ValueKey((entry.title, entry.body, expanded)),
+                        width: double.infinity,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            TiltLabel(
+                              stable: true,
+                              child: Text(
+                                entry.displayTitle,
+                                maxLines: expanded ? null : 2,
+                                overflow: expanded
+                                    ? TextOverflow.clip
+                                    : TextOverflow.ellipsis,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontSize: 22,
+                                  height: 1.22,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            if (entry.body.isNotEmpty) ...[
+                              const SizedBox(height: 7),
+                              _EntryText(body: entry.body, expanded: expanded),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                   if (entry.tags.isNotEmpty) ...[
@@ -1054,10 +1112,13 @@ class _DiaryEntryCard extends StatelessWidget {
                                 color: accent.withValues(alpha: 0.25),
                               ),
                             ),
-                            child: Text(
-                              '#$tag',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: const Color(0xFFD6C8FF),
+                            child: TiltLabel(
+                              stable: true,
+                              child: Text(
+                                '#$tag',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: cs.onSurface.withValues(alpha: .77),
+                                ),
                               ),
                             ),
                           ),

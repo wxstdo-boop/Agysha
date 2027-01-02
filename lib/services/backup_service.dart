@@ -11,6 +11,7 @@ import '../l10n/translations.dart';
 import '../main.dart' show navigatorKey;
 import '../utils/snackbar.dart';
 import 'json_file.dart';
+import 'diary_service.dart';
 import 'pin_service.dart';
 import 'prefs.dart';
 import 'settings_service.dart';
@@ -145,6 +146,8 @@ Future<Map<String, dynamic>> buildBackupPayload() async {
     return fromPrefs;
   }
 
+  out['diary_data'] = await DiaryService().backupData();
+  out['diary_selected_kind'] = DiaryService().selectedKind.name;
   out['habits'] = await readWithFallback('habits');
   out['tasks'] = await readWithFallback('tasks');
   out['task_categories'] = await readWithFallback('task_categories');

@@ -1,6 +1,6 @@
 part of 'settings_screen.dart';
 
-/// Экспорт и импорт данных: зашифрованный бэкап, слияние списков по id,
+/// Экспорт и импорт данных: файл JSON, слияние списков по id,
 /// строковых списков и данных проверок реальности.
 extension _SettingsTransfer on _SettingsScreenState {
   Future<void> _exportData() async {
@@ -149,6 +149,11 @@ extension _SettingsTransfer on _SettingsScreenState {
     try {
       final content = await File(picked.path!).readAsString();
       final decoded = jsonDecode(content) as Map<String, dynamic>;
+      final diary = decoded['diary_data'];
+      if (diary != null) {
+        if (diary is! String) throw const FormatException('Некорректный дневник');
+        await DiaryService().mergeBackup(diary);
+      }
       final serviceKeys = <String>{
         'habits',
         'tasks',
@@ -193,7 +198,7 @@ extension _SettingsTransfer on _SettingsScreenState {
         'berserk_mode',
       };
       for (final entry in decoded.entries) {
-        if (entry.value == null) continue;
+        if (entry.value == null || entry.key == 'diary_data') continue;
         final key = entry.key;
         final v = entry.value;
         if (key == 'app_settings' && v is Map) {
