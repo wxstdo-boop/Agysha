@@ -169,10 +169,12 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
                                 valueListenable:
                                     SettingsService.autoSaveEnabled,
                                 builder: (context, on, _) => AnimatedCrossFade(
-                                  duration: const Duration(milliseconds: 320),
-                                  sizeCurve: Curves.easeOutCubic,
-                                  firstCurve: Curves.easeOutCubic,
-                                  secondCurve: Curves.easeInCubic,
+                                  duration: const Duration(milliseconds: 640),
+                                  reverseDuration: const Duration(milliseconds: 580),
+                                  alignment: Alignment.topLeft,
+                                  sizeCurve: Curves.easeInOutSine,
+                                  firstCurve: Curves.easeInOutSine,
+                                  secondCurve: Curves.easeInOutSine,
                                   crossFadeState: on && _autoSave
                                       ? CrossFadeState.showFirst
                                       : CrossFadeState.showSecond,
@@ -420,9 +422,9 @@ class _AutoSaveStamp extends StatelessWidget {
               Flexible(child: _SettingsTiltText('$label: ', style: style)),
               ClipRect(
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 260),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
+                  duration: const Duration(milliseconds: 440),
+                  switchInCurve: Curves.easeInOutSine,
+                  switchOutCurve: Curves.easeInOutSine,
                   layoutBuilder: (current, previous) => Stack(
                     alignment: Alignment.centerLeft,
                     children: <Widget>[...previous, ?current],
@@ -431,7 +433,7 @@ class _AutoSaveStamp extends StatelessWidget {
                     opacity: anim,
                     child: SlideTransition(
                       position: Tween<Offset>(
-                        begin: const Offset(0, 0.5),
+                        begin: const Offset(0, 0.18),
                         end: Offset.zero,
                       ).animate(anim),
                       child: child,

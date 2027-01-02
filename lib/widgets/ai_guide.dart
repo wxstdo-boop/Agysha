@@ -4724,13 +4724,17 @@ class _AiChatBodyState extends State<_AiChatBody>
                         ),
                       ),
                       const SizedBox(width: 8),
-                      ValueListenableBuilder<AdaCallUiState>(
-                        valueListenable: _callUi,
-                        builder: (_, ui, _) => AdaCallButton(
-                          active: ui.active,
-                          enabled: _callToneReady && !_busy && !_preparingSend,
-                          waitingForVoice: !_callToneReady,
-                          onTap: _startCall,
+                      // The button changes with the overlay; keep its ink
+                      // animation from repainting the chat behind the fade.
+                      RepaintBoundary(
+                        child: ValueListenableBuilder<AdaCallUiState>(
+                          valueListenable: _callUi,
+                          builder: (_, ui, _) => AdaCallButton(
+                            active: ui.active,
+                            enabled: _callToneReady && !_busy && !_preparingSend,
+                            waitingForVoice: !_callToneReady,
+                            onTap: _startCall,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),

@@ -265,6 +265,8 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                     style: dialogCancelStyle(),
                     onPressed: () => _finish(),
                     child: TiltLabel(
+                      stable: true,
+                      doubleSample: true,
                       child: Text(Translations.cancelOf(context)),
                     ),
                   ),
@@ -275,6 +277,8 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                     style: dialogConfirmStyle(cs),
                     onPressed: () => _finish(_selected),
                     child: TiltLabel(
+                      stable: true,
+                      doubleSample: true,
                       child: Text(
                         Translations.t('done', context, 'Готово'),
                         style: const TextStyle(fontWeight: FontWeight.w700),
@@ -538,9 +542,9 @@ class _DueDateAction extends StatelessWidget {
       pressedScale: .94,
       softTilt: true,
       maxTiltAngle: .16,
-      curve: Curves.easeInOutCubic,
-      duration: const Duration(milliseconds: 475),
-      releaseDuration: const Duration(milliseconds: 560),
+      curve: Curves.easeOutCubic,
+      duration: const Duration(milliseconds: 215),
+      releaseDuration: const Duration(milliseconds: 335),
       child: child,
     );
   }
@@ -557,8 +561,8 @@ class _MonthNavButton extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return PressScale(
       pressedScale: 0.92,
-      duration: const Duration(milliseconds: 425),
-      releaseDuration: const Duration(milliseconds: 420),
+      duration: const Duration(milliseconds: 215),
+      releaseDuration: const Duration(milliseconds: 335),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,

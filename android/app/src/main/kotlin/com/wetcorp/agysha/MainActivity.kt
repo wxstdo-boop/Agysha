@@ -1232,11 +1232,6 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun startSpeech(language: String, result: MethodChannel.Result) {
-        if (!speechAvailable()) {
-            result.success(false)
-            sendSpeech("error", code = ERROR_UNAVAILABLE)
-            return
-        }
         speechLanguage = normalizeSpeechLanguage(language)
         val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
@@ -1247,6 +1242,12 @@ class MainActivity : AudioServiceActivity() {
             // в кадре, где рисуется оверлей.
             result.success(true)
             scheduleSpeechStart()
+            return
+        }
+        // Avoid requesting microphone access when no provider is installed.
+        if (!speechAvailable()) {
+            result.success(false)
+            sendSpeech("error", code = ERROR_UNAVAILABLE)
             return
         }
         pendingSpeechStart = { scheduleSpeechStart() }
@@ -1275,6 +1276,9 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun startSpeechInternal(): Boolean {
+        // PackageManager can block on a cold binder call. Check once here,
+        // after the transition and before taking the microphone or service.
+        if (!speechAvailable()) return false
         // Reuse a live PCM session. Only legacy recognizers need a fresh
         // instance for each phrase.
         releaseSpeechRecognizer()
@@ -1316,7 +1320,6 @@ class MainActivity : AudioServiceActivity() {
             adaContinuousRecovery.onLost(false)
             stopContinuousSpeech()
         }
-        if (!speechAvailable()) return false
         return try {
             val recognizer = ensureSpeechRecognizer()
             // Не зовём cancel() перед startListening: на части прошивок он

@@ -384,7 +384,31 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
   }
 
   void _onState() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final next = widget.state.value;
+    final last = _lastActiveFrame;
+    // Interim transcripts and replies are kept for the conversation but
+    // are not rendered by the call screen. Only refresh visible fields.
+    if (next.active && last != null && _endedAt == null &&
+        next.status == last.status && next.error == last.error &&
+        next.muted == last.muted && next.resumingMic == last.resumingMic &&
+        next.startedAt == last.startedAt &&
+        _lastReduced == MotionPrefs.shouldReduceMotion) {
+      return;
+    }
+    setState(() {});
+  }
+
+  bool _lastReduced = MotionPrefs.shouldReduceMotion;
+  Widget? _portrait;
+  double? _portraitSize;
+
+  Widget _portraitAt(double size) {
+    if (_portraitSize != size) {
+      _portraitSize = size;
+      _portrait = RepaintBoundary(child: _CallPortrait(size));
+    }
+    return _portrait!;
   }
 
   String _statusLabel(BuildContext context, AdaCallStatus status) {
@@ -411,6 +435,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
+    _lastReduced = MotionPrefs.shouldReduceMotion;
     final current = widget.state.value;
     if (current.active) {
       _lastActiveFrame = current;
@@ -483,8 +508,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                                   ),
                                 )
                               else ...[
-                                _avatarStage(context, avatarSize),
-                                _characterPreviewBadge(context),
+                                _portraitAt(avatarSize),
                               ],
                               const SizedBox(height: 8),
                               _status(context, s),
@@ -617,106 +641,6 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
           ],
         );
       },
-    );
-  }
-
-  Widget _characterPreviewBadge(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Center(
-        child: AdaSnow(
-          child: DecoratedBox(
-            key: const ValueKey('ada_call_3d_preview_badge'),
-            decoration: ShapeDecoration(
-              shape: StadiumBorder(
-                side: BorderSide(color: cs.primary.withValues(alpha: 0.26)),
-              ),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color.lerp(
-                    cs.surfaceContainerHigh,
-                    cs.primary,
-                    0.14,
-                  )!.withValues(alpha: 0.94),
-                  cs.surface.withValues(alpha: 0.90),
-                ],
-              ),
-              shadows: [
-                BoxShadow(
-                  color: cs.shadow.withValues(alpha: 0.13),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              child: Text(
-                Translations.t('adaCall3dSoon', context),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: cs.glassText,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _avatarStage(BuildContext context, double size) {
-    final cs = Theme.of(context).colorScheme;
-    return Center(
-      child: SizedBox.square(
-        dimension: size,
-        child: Center(
-          child: PressScale(
-            key: const ValueKey('ada_call_avatar_press'),
-            artworkPerspective: true,
-            enabled:
-                !MediaQuery.disableAnimationsOf(context) &&
-                !MotionPrefs.shouldReduceMotion,
-            pressedScale: 0.965,
-            // Even a centered press should visibly pivot the portrait;
-            // the avatar keeps its existing compression and timing.
-            maxTiltAngle: 0.16,
-            duration: const Duration(milliseconds: 275),
-            releaseDuration: const Duration(milliseconds: 420),
-            // Same curve in both directions keeps the transform continuous
-            // when the user releases halfway into the press.
-            curve: Curves.easeInOutSine,
-            repeatGuard: Duration.zero,
-            child: Container(
-              key: const ValueKey('ada_call_avatar_ring'),
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  width: 1.2,
-                  color: cs.primary.withValues(alpha: 0.34),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: cs.primary.withValues(alpha: 0.09),
-                    blurRadius: 16,
-                    spreadRadius: 2,
-                  ),
-                ],
-              ),
-              child: Opacity(
-                opacity: .65,
-                child: AdaAvatar(size: size * (128 / 216), dimensional: true),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -1242,4 +1166,122 @@ class _GlassControl extends StatelessWidget {
       child: control,
     );
   }
+}
+
+
+// Reuse the prewarmed portrait during entry and microphone status changes.
+// Its own inherited dependencies still refresh on theme or locale changes.
+class _CallPortrait extends StatelessWidget {
+  const _CallPortrait(this.size);
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      _avatarStage(context, size),
+      _characterPreviewBadge(context),
+    ],
+  );
+
+  Widget _characterPreviewBadge(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Center(
+        child: AdaSnow(
+          child: DecoratedBox(
+            key: const ValueKey('ada_call_3d_preview_badge'),
+            decoration: ShapeDecoration(
+              shape: StadiumBorder(
+                side: BorderSide(color: cs.primary.withValues(alpha: 0.26)),
+              ),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.lerp(
+                    cs.surfaceContainerHigh,
+                    cs.primary,
+                    0.14,
+                  )!.withValues(alpha: 0.94),
+                  cs.surface.withValues(alpha: 0.90),
+                ],
+              ),
+              shadows: [
+                BoxShadow(
+                  color: cs.shadow.withValues(alpha: 0.13),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: Text(
+                Translations.t('adaCall3dSoon', context),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: cs.glassText,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _avatarStage(BuildContext context, double size) {
+    final cs = Theme.of(context).colorScheme;
+    return Center(
+      child: SizedBox.square(
+        dimension: size,
+        child: Center(
+          child: PressScale(
+            key: const ValueKey('ada_call_avatar_press'),
+            artworkPerspective: true,
+            enabled:
+                !MediaQuery.disableAnimationsOf(context) &&
+                !MotionPrefs.shouldReduceMotion,
+            pressedScale: 0.965,
+            // Even a centered press should visibly pivot the portrait;
+            // the avatar keeps its existing compression and timing.
+            maxTiltAngle: 0.16,
+            duration: const Duration(milliseconds: 275),
+            releaseDuration: const Duration(milliseconds: 420),
+            // Same curve in both directions keeps the transform continuous
+            // when the user releases halfway into the press.
+            curve: Curves.easeInOutSine,
+            repeatGuard: Duration.zero,
+            child: Container(
+              key: const ValueKey('ada_call_avatar_ring'),
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  width: 1.2,
+                  color: cs.primary.withValues(alpha: 0.34),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: cs.primary.withValues(alpha: 0.09),
+                    blurRadius: 16,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: Opacity(
+                opacity: .65,
+                child: AdaAvatar(size: size * (128 / 216), dimensional: true),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
 }

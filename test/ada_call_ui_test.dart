@@ -19,6 +19,37 @@ void main() {
     await initPrefs();
   });
 
+  testWidgets('звонок сохраняет портрет и пропускает невидимые промежуточные фразы', (tester) async {
+    final state = ValueNotifier(
+      const AdaCallUiState(active: false, status: AdaCallStatus.connecting),
+    );
+    addTearDown(state.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: AdaCallOverlay(
+          state: state,
+          onEnd: () {},
+          onMute: () {},
+          onRetry: () {},
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 500));
+    final ring = find.byKey(const ValueKey('ada_call_avatar_ring'));
+    final portrait = tester.widget(ring);
+    state.value = const AdaCallUiState(active: true, status: AdaCallStatus.listening);
+    await tester.pump();
+    expect(tester.widget(ring), same(portrait));
+    final backdrop = find.byKey(const ValueKey('ada_call_backdrop'));
+    final frame = tester.widget(backdrop);
+    state.value = state.value.copyWith(partial: 'Привет');
+    await tester.pump();
+    expect(tester.widget(backdrop), same(frame));
+    state.value = state.value.copyWith(status: AdaCallStatus.muted, muted: true);
+    await tester.pump();
+    expect(tester.widget(backdrop), isNot(same(frame)));
+  });
+
   testWidgets('на красном отбое заметный светлый отклик касания', (
     tester,
   ) async {
