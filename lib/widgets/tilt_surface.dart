@@ -52,7 +52,6 @@ class TiltSurface extends Transform {
 class RenderTiltSurface extends RenderTransform {
   bool sharedPress;
   bool liquid;
-  Matrix4? _paintingPose;
   FilterQuality samplingQuality;
 
   RenderTiltSurface({
@@ -160,15 +159,7 @@ class RenderTiltSurface extends RenderTransform {
       needsCompositing,
       offset,
       pose,
-      (ctx, at) {
-        // Use the local card transform, never the outer route or display scale.
-        if (liquid) _paintingPose = pose;
-        try {
-          ctx.paintChild(surface, at);
-        } finally {
-          _paintingPose = null;
-        }
-      },
+      (ctx, at) => ctx.paintChild(surface, at),
       oldLayer: layer as TransformLayer?,
     );
   }
@@ -363,7 +354,9 @@ class _RenderTiltLabel extends RenderProxyBox {
   bool _paintParagraph(Canvas canvas, Offset offset, RenderParagraph line) {
     if (size.isEmpty ||
         line.childCount != 0 ||
-        line.registrar != null ||
+        // Ada draws selection separately behind the paragraph. Keep
+        // native highlights and composited drag handles on the live path.
+        (line.registrar != null && line.selectionColor?.a != 0) ||
         line.overflow == TextOverflow.fade) {
       return false;
     }
@@ -373,11 +366,11 @@ class _RenderTiltLabel extends RenderProxyBox {
       // Dense panels already provide three or more physical samples per
       // logical pixel. Limit oversampling there to bound texture uploads.
       _pixelRatio! * (!_doubleSample && _pixelRatio! >= 2.5 ? 1.5 : 2),
-      math.sqrt(550000 / (size.width * size.height)),
+      math.sqrt((_faces.any((f) => f.liquid) ? 1350000 : 550000) / (size.width * size.height)),
     );
     if (ratio < _pixelRatio! ||
         size.width * ratio > 4096 ||
-        size.height * ratio > 768) {
+        size.height * ratio > 1536) {
       return false;
     }
     // Store single-colour glyphs as a white coverage mask. Apply the
@@ -457,31 +450,8 @@ class _RenderTiltLabel extends RenderProxyBox {
       image.height.toDouble(),
     );
     final dest = (offset - const Offset(pad, pad)) & (src.size / ratio);
-    // Remove directional compression around the moving line centre.
-    // The ink follows the card, retaining its angle and uniform scale.
-    for (final face in _faces) {
-      final m = face._paintingPose?.storage;
-      if (m == null) continue;
-      final a = m[0], b = m[1], c = m[4], d = m[5];
-      final det = a*d - b*c;
-      if (det > .0001 && m[3] == 0 && m[7] == 0 &&
-          ((a-d).abs() + (b+c).abs()) > .00001) {
-        final x = (a+d)*.5, y = (b-c)*.5;
-        final center = size.center(offset);
-        final correction = Matrix4.identity()
-          ..setEntry(0,0,(d*x-c*y)/det)
-          ..setEntry(0,1,(-d*y-c*x)/det)
-          ..setEntry(1,0,(a*y-b*x)/det)
-          ..setEntry(1,1,(a*x+b*y)/det);
-        canvas.save();
-        canvas.translate(center.dx, center.dy);
-        canvas.transform(correction.storage);
-        canvas.translate(-center.dx, -center.dy);
-        canvas.drawImageRect(image, src, dest, _glyphPaint..colorFilter = _tint);
-        canvas.restore();
-        return true;
-      }
-    }
+    // Keep a single coordinate space for ink and card. A local inverse
+    // transform can get baked into a retained layer during an expansion.
     canvas.drawImageRect(image, src, dest, _glyphPaint..colorFilter = _tint);
     return true;
   }

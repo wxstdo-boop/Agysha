@@ -719,6 +719,7 @@ const Map<String, String> _ru = {
   'addTime': 'Добавить время',
   'today': 'Сегодня',
   'yesterday': 'Вчера',
+  'bestCleanRun': 'Лучшая серия',
   'todayErased': 'Сегодня очищено',
   'changelogTitle': 'Что нового',
   'dailyMotivation': 'Мотивация дня',

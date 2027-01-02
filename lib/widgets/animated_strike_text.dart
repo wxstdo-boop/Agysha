@@ -255,6 +255,7 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
                 textScaler: textScaler,
               ),
               child: TiltLabel(
+                stable: true,
                 child: RichText(
                   text: textSpan,
                   textScaler: textScaler,

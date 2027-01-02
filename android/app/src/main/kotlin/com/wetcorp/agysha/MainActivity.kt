@@ -209,7 +209,7 @@ class MainActivity : AudioServiceActivity() {
      */
     override fun onStart() {
         super.onStart()
-        if (isRealme && Build.VERSION.SDK_INT >= 34 && lastFlutterSurface != null) {
+        if (isRealme && !useTexture && Build.VERSION.SDK_INT >= 34 && lastFlutterSurface != null) {
             revealWhenRendered()
         }
         walletGravity.visible(true)
@@ -273,7 +273,7 @@ class MainActivity : AudioServiceActivity() {
         // The embedding sets FlutterView to GONE on stop. Keep its layout
         // while hidden so Recents does not collapse and remeasure the
         // attached SurfaceView. The embedding restores visibility on start.
-        val retainedView = if (isRealme && Build.VERSION.SDK_INT >= 34) {
+        val retainedView = if (isRealme && !useTexture && Build.VERSION.SDK_INT >= 34) {
             findViewById<android.view.View>(io.flutter.embedding.android.FlutterActivity.FLUTTER_VIEW_ID)
                 ?.takeIf { it.visibility == android.view.View.VISIBLE }
         } else null
@@ -483,6 +483,12 @@ class MainActivity : AudioServiceActivity() {
 
     private val isRealme: Boolean
         get() = Build.BRAND.equals("realme", true) || Build.MANUFACTURER.equals("realme", true)
+    // Realme 14 5G can expose a black SurfaceView in Recents even
+    // with an attached buffer. Composite this model in the activity.
+    private val useTexture: Boolean
+        get() = isRealme && (Build.VERSION.SDK_INT < 34 ||
+            Build.MODEL.equals("RMX5070", true) ||
+            Build.MODEL.equals("realme 14 5G", true))
     private var flutterHolder: android.view.SurfaceHolder? = null
     private var seamlessRate: Float? = null
     private fun requestSeamlessRate(holder: android.view.SurfaceHolder?, rate: Float) {
@@ -521,7 +527,12 @@ class MainActivity : AudioServiceActivity() {
                 val rate = target?.refreshRate ?: 0f
                 if (seamlessRate != rate) {
                     seamlessRate = rate
-                    requestSeamlessRate(flutterHolder, rate)
+                    if (useTexture) {
+                        attrs.preferredRefreshRate = rate
+                        window.attributes = attrs
+                    } else {
+                        requestSeamlessRate(flutterHolder, rate)
+                    }
                 }
                 return true
             }
@@ -629,7 +640,7 @@ class MainActivity : AudioServiceActivity() {
     // while Android scales the activity into Recents. Keep the image and
     // the activity in one composition on these devices.
     override fun getRenderMode(): io.flutter.embedding.android.RenderMode {
-        if (isRealme && Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        if (useTexture) {
             return io.flutter.embedding.android.RenderMode.texture
         }
         return super.getRenderMode()

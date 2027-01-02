@@ -1106,50 +1106,51 @@ class SharpArtifactPainter extends CustomPainter {
           4,
         );
       case 'golden_bell':
-        const brass = [Color(0xfffff5c5), Color(0xffe6ac50), Color(0xff975220)];
-        const rim = Color(0xffa36424);
-        const pearl = Color(0xffffe8ae);
-        // Twin bells cut from a single brass profile. Flat luminous indices
-        // remain distinct on the small orbit version.
-        line(Path()..moveTo(0,-29)..lineTo(0,-40), rim, 5);
+        const honey = Color(0xffdf8f3d);
+        const pearl = Color(0xffffebbd);
+        const bronze = Color(0xff8e4225);
+        // A little carriage clock. Copper feet and a floating winding crown.
+        line(Path()..moveTo(0,-29)..lineTo(0,-40), bronze, 5);
         line(Path()..moveTo(-5,-41)..lineTo(5,-41), pearl, 4);
         mirror(() {
-          line(Path()..moveTo(15,30)..lineTo(22,41), rim, 8);
-          line(Path()..moveTo(15,29)..lineTo(21,40), pearl, 3.2);
-          enamel(Path()..moveTo(10,-35)
-            ..cubicTo(21,-56,52,-34,40,-14)
-            ..quadraticBezierTo(23,-22,10,-35)..close(), brass, edge: pearl);
-          line(Path()..moveTo(16,-34)..lineTo(39,-18),rim,2.6);
+          enamel(Path()..moveTo(12,31)..lineTo(20,43)
+            ..quadraticBezierTo(29,46,26,38)..lineTo(20,26)..close(),
+            const [pearl,honey,bronze], edge: honey);
+          enamel(Path()..moveTo(8,-33)
+            ..cubicTo(16,-56,49,-41,42,-19)
+            ..lineTo(39,-13)..close(), const [ivory,pearl,honey,bronze], edge: pearl);
+          line(Path()..moveTo(11,-32)..lineTo(39,-14), bronze, 3.2);
+          line(Path()..moveTo(17,-37)..quadraticBezierTo(24,-43,32,-37), ivory, 2.4);
         });
         canvas.save();
         canvas.translate(0,4);
         const bezel = Rect.fromLTWH(-36,-36,72,72);
         canvas.drawCircle(Offset.zero,36,Paint()..shader=const SweepGradient(
-          colors:[Color(0xffcc8741),pearl,rim,pearl,Color(0xfffff7dc),rim,Color(0xffcc8741)],
+          colors:[honey,pearl,bronze,pearl,ivory,honey,bronze,honey],
         ).createShader(bezel));
-        enamel(disk(0,0,29),const [Color(0xff37536d),Color(0xff24304a),Color(0xff342141)],edge:rim);
+        enamel(disk(0,0,30),const [Color(0xff7c204d),Color(0xffce4652),Color(0xff6a1741)],edge:bronze);
+        enamel(disk(0,0,21),const [ivory,pearl,Color(0xffffce8d)],edge:honey);
         for (var i=0;i<12;i++){
           final major=i%3==0;
-          line(Path()..moveTo(0,-25)..lineTo(0,major ? -20 : -23),pearl,major ? 3.5 : 2);
+          line(Path()..moveTo(0,-27)..lineTo(0,major ? -23 : -26),pearl,major ? 3.2 : 2);
           canvas.rotate(math.pi/6);
         }
-        line(Path()..moveTo(-11,-7)..lineTo(0,0)..lineTo(13,-13),ivory,4.2);
-        line(Path()..moveTo(0,0)..lineTo(-6,17),const Color(0xffff7953),2.1);
-        dot(0,0,4,pearl);
-        dot(0,0,1.8,rim);
+        line(Path()..moveTo(-11,-7)..lineTo(0,0)..lineTo(12,-13),ink,4.2);
+        line(Path()..moveTo(0,0)..lineTo(-5,17),const Color(0xffc12e46),2);
+        dot(0,0,4,bronze);
+        dot(0,0,2,pearl);
         canvas.restore();
       case 'ada_neural_shard':
-        const ice = Color(0xffb0fff7);
-        const lilac = Color(0xffa7a5ff);
-        const traces = Color(0xff6062aa);
-        // Four banks of paired contacts, chamfered ceramic package and
-        // a single continuous A-shaped conductor in the centre.
+        const ice = Color(0xffacfff7);
+        const violet = Color(0xff6951c7);
+        const blush = Color(0xffffbdf2);
+        // Twin engraved hemispheres share a luminous central bus.
         canvas.save();
         for (var i=0;i<4;i++) {
-          for(final x in [-18.0,-6.0,6.0,18.0]){
-            final end=x.abs()==6 ? -44.0 : -40.0;
-            line(Path()..moveTo(x,-27)..lineTo(x,end),traces,6);
-            line(Path()..moveTo(x-1,-31)..lineTo(x-1,end),ice,2.6);
+          for(final x in [-16.0,0.0,16.0]){
+            final end=x==0 ? -44.0 : -40.0;
+            line(Path()..moveTo(x,-27)..lineTo(x,end),violet,5.5);
+            dot(x,end,3.8,ice);
           }
           canvas.rotate(math.pi/2);
         }
@@ -1157,15 +1158,21 @@ class SharpArtifactPainter extends CustomPainter {
           ..moveTo(-r+cut,-r)..lineTo(r-cut,-r)..lineTo(r,-r+cut)
           ..lineTo(r,r-cut)..lineTo(r-cut,r)..lineTo(-r+cut,r)
           ..lineTo(-r,r-cut)..lineTo(-r,-r+cut)..close();
-        enamel(package(33,10),const [ice,lilac,Color(0xff575593)],edge:ice);
-        enamel(package(26,7),const [Color(0xff555794),Color(0xff392469),Color(0xff613d9a)],edge:traces);
-        final wire=Path()..moveTo(-15,13)..lineTo(-3,-14)
-          ..quadraticBezierTo(0,-20,3,-14)..lineTo(15,13);
-        line(wire,ice,5.4);
-        line(Path()..moveTo(-9,3)..lineTo(0,3),lilac,3.8);
-        dot(0,3,4,ivory);
-        dot(-19,-18,2.3,ice);
-        dot(19,18,2.3,lilac);
+        enamel(package(33,10),const [ice,Color(0xff9191ff),violet,blush],edge:ice);
+        enamel(package(28,8),const [Color(0xff251d65),Color(0xff5646ab),Color(0xff271955)],edge:violet);
+        for (final tint in [ice, blush]) {
+          final lobe = Path()..moveTo(3,-15)
+            ..cubicTo(3,-25,16,-24,16,-14)
+            ..cubicTo(23,-13,25,-5,20,0)
+            ..cubicTo(25,6,21,14,16,14)
+            ..cubicTo(15,24,3,24,3,15)..close();
+          enamel(lobe,[tint,violet],edge:tint);
+          line(Path()..moveTo(3,8)..lineTo(11,2)..lineTo(11,-8)
+            ..moveTo(11,2)..lineTo(19,5),ink,2.4);
+          dot(11,-8,3,ivory);
+          dot(11,2,2.6,tint);
+          canvas.scale(-1,1);
+        }
         canvas.restore();
       case 'samurai_visor':
         enamel(

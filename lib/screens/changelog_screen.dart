@@ -237,6 +237,11 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
 
     return PressScale(
       liquidCard: true,
+      smoothPressOverlay: true,
+      pressOverlay: (context, progress) => Padding(
+        padding: const EdgeInsets.only(bottom: Spacing.md),
+        child: pressTintOverlay(Radii.lgAll, strength: .085)(context, progress),
+      ),
       // «Отдача» карточки при зажатии: медленное и очень плавное уменьшение,
       // маленькое по величине — карточка мягко «уходит» под палец и так же
       // неспешно возвращается. Быстрый щелчок здесь читался бы дёшево.

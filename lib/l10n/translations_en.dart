@@ -710,6 +710,7 @@ const Map<String, String> _en = {
   'addTime': 'Add time',
   'today': 'Today',
   'yesterday': 'Yesterday',
+  'bestCleanRun': 'Best streak',
   'todayErased': 'Today cleared',
   'changelogTitle': 'What’s new',
   'dailyMotivation': 'Daily Motivation',

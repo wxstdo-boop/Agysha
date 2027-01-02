@@ -1039,6 +1039,38 @@ class _HabitsScreenState extends State<HabitsScreen>
   /// бейдж оформлен как капсула типа «Вредная» из формы привычки: плотный
   /// [ColorScheme.errorContainer], читаемый [ColorScheme.onErrorContainer]
   /// и мягкая error-тень. Тот же визуальный язык, без «грязной» подложки.
+  Widget _cleanRun(BuildContext context, ThemeData theme, Habit habit) {
+    final days = habit.record;
+    final lang = Localizations.localeOf(context).languageCode;
+    final unit = switch (lang) {
+      'en' => days == 1 ? 'day' : 'days',
+      'fr' => days == 1 ? 'jour' : 'jours',
+      _ => days % 100 >= 11 && days % 100 <= 14 ? 'дней'
+          : days % 10 == 1 ? 'день'
+          : days % 10 >= 2 && days % 10 <= 4 ? 'дня' : 'дней',
+    };
+    return Wrap(
+      key: ValueKey((habit.doneToday, days)),
+      spacing: 10,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (habit.doneToday)
+          _erasedBadge(context, theme),
+        if (days > 0)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: TiltLabel(stable: true, child: Text(
+              "${Translations.t('bestCleanRun', context, 'Лучшая серия')} · $days $unit",
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.onSurface.withValues(alpha: .64),
+              ),
+            )),
+          ),
+      ],
+    );
+  }
+
   Widget _erasedBadge(BuildContext context, ThemeData theme) {
     final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
@@ -1058,7 +1090,7 @@ class _HabitsScreenState extends State<HabitsScreen>
             color: isDark
                 ? cs.onSurface.withValues(alpha: 0.74)
                 : const Color(0xFFFFEEF0),
-            fontWeight: isDark ? FontWeight.w600 : FontWeight.w700,
+            fontWeight: FontWeight.w800,
             letterSpacing: isDark ? 0.2 : 0.4,
           ),
         ),
@@ -1068,6 +1100,7 @@ class _HabitsScreenState extends State<HabitsScreen>
       key: const ValueKey('erased_badge'),
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Align(
+        widthFactor: 1,
         alignment: Alignment.centerLeft,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 320),
@@ -1668,13 +1701,6 @@ class _HabitsScreenState extends State<HabitsScreen>
                             ),
                           ),
                           const SizedBox(height: 2),
-                          // Полезная → 7 точек стрика. Вредная → бейдж
-                          // «Сегодня очищено» только при отметке; в остальных
-                          // случаях — пусто. Стрик у вредной привычки НЕ
-                          // показываем: человек НЕ «зарабатывает очки», борясь
-                          // с пагубной привычкой, бейдж фиксирует сам факт
-                          // победы над ней сегодня. Переключается AnimatedSwitcher
-                          // для плавности.
                           AnimatedSwitcher(
                             // Reserve the 10 dp streak plus its 6 + 2 dp padding.
                             // The controls stay centred as the first dot fades in.
@@ -1738,11 +1764,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                                       : const SizedBox.shrink(
                                           key: ValueKey('streak_empty'),
                                         ))
-                                : habit.doneToday
-                                ? _erasedBadge(context, theme)
-                                : const SizedBox.shrink(
-                                    key: ValueKey('streak_empty'),
-                                  ),
+                                : _cleanRun(context, theme, habit),
                           ),
                           // Раскрытие/закрытие заметки: высота и прозрачность
                           // едут ВМЕСТЕ по одной кривой (Align.heightFactor +

@@ -13,11 +13,11 @@ import 'prefs.dart';
 class DiaryService extends ChangeNotifier {
   static final DiaryService _instance = DiaryService._();
   factory DiaryService() => _instance;
-  DiaryService._() : _memoryOnly = false;
+  DiaryService._() : _memoryOnly = false, capacity = maxEntries;
 
   /// Изолированный экземпляр для виджет- и юнит-тестов.
   @visibleForTesting
-  DiaryService.inMemory() : _memoryOnly = true {
+  DiaryService.inMemory({this.capacity = maxEntries}) : _memoryOnly = true {
     _loaded = true;
   }
 
@@ -39,7 +39,8 @@ class DiaryService extends ChangeNotifier {
     }
   }
 
-  static const maxEntries = 80000;
+  static const maxEntries = 1000000;
+  final int capacity;
   List<DiaryEntry>? _sorted;
 
   @override
@@ -49,7 +50,7 @@ class DiaryService extends ChangeNotifier {
   }
 
   void _checkSpace() {
-    if (_entries.length >= maxEntries) throw StateError('Дневник заполнен');
+    if (_entries.length >= capacity) throw StateError('Дневник заполнен');
   }
 
   // Older entries may already have longer tags. Allow keeping or removing
@@ -261,7 +262,7 @@ class DiaryService extends ChangeNotifier {
         merged[entry.id] = entry;
       }
     }
-    if (merged.length > maxEntries) throw StateError('Дневник заполнен');
+    if (merged.length > capacity) throw StateError('Дневник заполнен');
     final previous = _entries;
     _entries = merged.values.toList();
     notifyListeners();

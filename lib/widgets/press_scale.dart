@@ -119,6 +119,7 @@ class PressScale extends StatefulWidget {
   final bool planarSprite;
   final bool elasticEdges;
   final bool liquidCard;
+  final Alignment pressAlignment;
   final bool matchTiltTiming;
 
   /// Use the slower PIN-key tilt.
@@ -223,6 +224,7 @@ class PressScale extends StatefulWidget {
     this.planarSprite = false,
     this.elasticEdges = true,
     this.liquidCard = false,
+    this.pressAlignment = Alignment.center,
     this.matchTiltTiming = false,
     this.softTilt = false,
     this.keySurface,
@@ -266,6 +268,14 @@ class _PressTickerProvider implements TickerProvider {
 }
 
 class _PressScaleState extends State<PressScale> {
+  Duration get _pressTime => widget.liquidCard && widget.duration.inMilliseconds < 560
+      ? const Duration(milliseconds: 560) : widget.duration;
+  Duration get _releaseTime {
+    final duration = widget.releaseDuration ?? widget.duration;
+    return widget.liquidCard && duration.inMilliseconds < 780
+        ? const Duration(milliseconds: 780) : duration;
+  }
+
   static const TickerProvider _vsync = _PressTickerProvider();
   late final AnimationController _ctrl;
   // Retain subscriptions when a parent list or theme rebuilds the button.
@@ -380,14 +390,14 @@ class _PressScaleState extends State<PressScale> {
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: _vsync, duration: widget.duration);
+    _ctrl = AnimationController(vsync: _vsync, duration: _pressTime);
     // CurvedAnimation keeps the current curve when a quick release
     // reverses a press halfway through. Switching curves at that point
     // changes the scale in one frame, even when the finger has not moved.
     _pressAnim = CurvedAnimation(
       parent: _ctrl,
-      curve: widget.curve,
-      reverseCurve: widget.releaseCurve,
+      curve: widget.liquidCard ? Curves.easeInOutSine : widget.curve,
+      reverseCurve: widget.liquidCard ? Curves.easeInOutSine : widget.releaseCurve,
     );
     _tintCtrl = AnimationController(
       vsync: _vsync,
@@ -395,10 +405,10 @@ class _PressScaleState extends State<PressScale> {
       // растворяется. 300/560 всё ещё читались как «вспышка под пальцем»,
       // особенно на длинном зажатии карточки.
       duration: widget.liquidCard ? const Duration(milliseconds: 590) : widget.smoothPressOverlay
-          ? widget.duration
+          ? _pressTime
           : const Duration(milliseconds: 420),
       reverseDuration: widget.liquidCard ? const Duration(milliseconds: 810) : widget.smoothPressOverlay
-          ? (widget.releaseDuration ?? widget.duration)
+          ? _releaseTime
           : const Duration(milliseconds: 760),
     );
     _tintAnim = CurvedAnimation(
@@ -420,10 +430,10 @@ class _PressScaleState extends State<PressScale> {
     _tiltFade =
         AnimationController(
           vsync: _vsync,
-          duration: widget.matchTiltTiming || widget.liquidCard ? widget.duration : Duration(milliseconds: widget.softTilt ? 215 : 175),
+          duration: widget.matchTiltTiming || widget.liquidCard ? _pressTime : Duration(milliseconds: widget.softTilt ? 215 : 175),
           reverseDuration:
               widget.matchTiltTiming || widget.liquidCard || (widget.artworkPerspective && widget.reflection != null)
-              ? (widget.releaseDuration ?? widget.duration)
+              ? _releaseTime
               : Duration(milliseconds: widget.softTilt ? 440 : 350),
         )..addStatusListener((status) {
           if (status != AnimationStatus.dismissed) return;
@@ -445,8 +455,8 @@ class _PressScaleState extends State<PressScale> {
   void didUpdateWidget(covariant PressScale oldWidget) {
     super.didUpdateWidget(oldWidget);
     _pressAnim
-      ..curve = widget.curve
-      ..reverseCurve = widget.releaseCurve;
+      ..curve = widget.liquidCard ? Curves.easeInOutSine : widget.curve
+      ..reverseCurve = widget.liquidCard ? Curves.easeInOutSine : widget.releaseCurve;
     if (!widget.enabled) {
       _keyPointers.clear();
       // Жест забрал палец (прокрутка, перетаскивание таблетки разделов):
@@ -475,7 +485,7 @@ class _PressScaleState extends State<PressScale> {
   /// Поэтому спрашиваем `isAnimating` тоже.
   void _releaseFeedback() {
     if (_ctrl.value > 0 || _ctrl.isAnimating) {
-      _ctrl.duration = widget.releaseDuration ?? widget.duration;
+      _ctrl.duration = _releaseTime;
       _ctrl.reverse();
     }
     if (_tintCtrl.value > 0 || _tintCtrl.isAnimating) _tintCtrl.reverse();
@@ -577,7 +587,7 @@ class _PressScaleState extends State<PressScale> {
     // 18 вместо 26: на быстрой пружине наклон «дёргался» вслед за каждым
     // событием пальца. Критическое демпфирование без перелёта даёт мягкий
     // въезд и такой же мягкий останов — это и читается «приятно».
-    final omega = widget.liquidCard || widget.followLabel ? 13.5 : 18.0; // 1/с; 2 / 18 ≈ 110 мс до цели
+    final omega = widget.liquidCard || widget.followLabel ? 10.5 : 18.0; // 1/с; 2 / 18 ≈ 110 мс до цели
     final diff = _tiltTarget - _tilt;
     final sx = criticallyDampedStep(
       value: _tilt.dx,
@@ -663,7 +673,7 @@ class _PressScaleState extends State<PressScale> {
     _updateTilt(e.localPosition, smooth: _tiltFade.value > 0.01);
     // Длительность переключаем ДО старта: контроллер живёт один, и без этого
     // после первого же нажатия он запомнил бы длину отпускания.
-    _ctrl.duration = widget.duration;
+    _ctrl.duration = _pressTime;
     _ctrl.forward();
     _tintCtrl.forward();
     _armStuckGuard();
@@ -786,7 +796,7 @@ class _PressScaleState extends State<PressScale> {
       final progress = widget.minTapProgress;
       final duration = Duration(
         microseconds:
-            (widget.duration.inMicroseconds * (progress - _ctrl.value)).round(),
+            (_pressTime.inMicroseconds * (progress - _ctrl.value)).round(),
       );
       unawaited(
         _ctrl.animateTo(progress, duration: duration).then((_) {
@@ -844,7 +854,7 @@ class _PressScaleState extends State<PressScale> {
         // fading it instead of zeroing the controller during build.
         if (!_pointerDown) {
           _tiltFade.reverse();
-          _ctrl.duration = widget.releaseDuration ?? widget.duration;
+          _ctrl.duration = _releaseTime;
           _ctrl.reverse();
           _tintCtrl.reverse();
         } else if (_ctrl.value > 0) {
@@ -882,7 +892,7 @@ class _PressScaleState extends State<PressScale> {
         if (_ctrl.status != AnimationStatus.completed) return;
         _stopTiltFollow();
         _tiltFade.reverse();
-        _ctrl.duration = widget.releaseDuration ?? widget.duration;
+        _ctrl.duration = _releaseTime;
         _ctrl.reverse();
         _tintCtrl.reverse();
       });
@@ -1113,7 +1123,7 @@ class _PressScaleState extends State<PressScale> {
           // the finger approaches the rim, leaving a clear centre depression.
           final reach = currentTilt.distance.clamp(0.0, 1.0);
           final edgeWeight = reach * reach * (3 - 2 * reach);
-          applyPressStretch(matrix, currentTilt, pull * (.12 + .88 * edgeWeight));
+          applyPressStretch(matrix, currentTilt, pull * (.10 + .62 * edgeWeight));
         }
         if (tiltActive) {
           matrix.multiply(tiltMatrix);
@@ -1128,7 +1138,7 @@ class _PressScaleState extends State<PressScale> {
           liquid: widget.liquidCard,
           samplingQuality: widget.samplingQuality,
           transform: matrix,
-          alignment: Alignment.center,
+          alignment: widget.pressAlignment,
           transformHitTests: false,
           child: content,
         );
